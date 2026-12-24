@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "lvma-native",
+      "version": "0.1.0",
+      "path": "ext/lvma-native",
+      "module": "lvma-native"
+    }
+  ]
+}

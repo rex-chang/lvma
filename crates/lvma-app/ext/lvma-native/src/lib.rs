@@ -1,0 +1,435 @@
+//! 驴马（lvma）的 Native Shell 原生模块：把 `lvma-engine` 的命令和事件导出给 TSX。
+//!
+//! 所有导出返回 JSON 字符串（失败返回错误文本），TS 侧解析后使用；这样引擎的
+//! 对外类型不必在 nshm 里再抄一遍。界面层不直接读写设备或系统进程。
+//!
+//! 测试模式：环境变量 `LVMA_E2E_VIRTUAL=1` 时注册一台虚拟设备（mtp-rs 的
+//! virtual-device），数据目录取 `LVMA_E2E_DATA` 或系统临时目录；系统探针换成
+//! 空快照，不执行任何系统命令。产品模式用 `Engine::new()`。
+
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock, Mutex};
+
+use lvma_engine::{
+    ConflictChoice, ConflictPolicy, DeviceKey, Engine, EventReceiver, Failure, ListOptions,
+    ObjectRef, SystemProbe, SystemSnapshot, TransferOptions,
+};
+use nsh_core::prelude::*;
+
+const VIRTUAL_ENV: &str = "LVMA_E2E_VIRTUAL";
+const VIRTUAL_DATA_ENV: &str = "LVMA_E2E_DATA";
+const VIRTUAL_SERIAL: &str = "lvma-virtual-001";
+const VIRTUAL_INTERNAL_BYTES: u64 = 64 * 1024 * 1024;
+const VIRTUAL_CARD_BYTES: u64 = 128 * 1024 * 1024;
+const SAMPLE_BOOKS: [(&str, &str); 4] = [
+    ("《诡秘之主》爱潜水的乌贼.epub", "epub sample"),
+    ("《复盘高手》.pdf", "pdf sample"),
+    ("13·67 - Chen Hao Ji.mobi", "mobi sample"),
+    ("《科学的广告》.pdf", "pdf sample"),
+];
+const SAMPLE_FOLDERS: [&str; 3] = ["金融", "漫画", "杂说"];
+
+/// 驴马引擎的桥。
+#[module]
+pub struct Lvma;
+
+#[native_module("lvma-native")]
+fn native(registry: &mut Registry) {
+    registry.module::<Lvma>();
+}
+
+static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
+    if std::env::var(VIRTUAL_ENV).as_deref() == Ok("1") {
+        register_virtual_device();
+        Engine::with_probe(Arc::new(QuietProbe))
+    } else {
+        Engine::new()
+    }
+});
+static RECEIVER: Mutex<Option<EventReceiver>> = Mutex::new(None);
+
+struct QuietProbe;
+
+impl SystemProbe for QuietProbe {
+    fn snapshot(&self) -> SystemSnapshot {
+        SystemSnapshot::default()
+    }
+}
+
+fn engine() -> &'static Engine {
+    &ENGINE
+}
+
+fn register_virtual_device() {
+    use mtp_rs::virtual_device::{
+        VirtualDeviceConfig, VirtualStorageConfig, register_virtual_device,
+    };
+    let root = std::env::var(VIRTUAL_DATA_ENV)
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir().join("lvma-virtual-device"));
+    let internal = root.join("internal");
+    let card = root.join("card");
+    let books = internal.join("Books");
+    let _ = std::fs::create_dir_all(&books);
+    let _ = std::fs::create_dir_all(card.join("Download"));
+    for folder in SAMPLE_FOLDERS {
+        let _ = std::fs::create_dir_all(books.join(folder));
+    }
+    for (name, content) in SAMPLE_BOOKS {
+        let path = books.join(name);
+        if !path.exists() {
+            let _ = std::fs::write(path, content);
+        }
+    }
+    let config = VirtualDeviceConfig {
+        manufacturer: "ONYX".to_string(),
+        model: "Leaf3".to_string(),
+        serial: VIRTUAL_SERIAL.to_string(),
+        storages: vec![
+            VirtualStorageConfig {
+                description: "内部共享存储空间".to_string(),
+                capacity: VIRTUAL_INTERNAL_BYTES,
+                backing_dir: internal,
+                read_only: false,
+            },
+            VirtualStorageConfig {
+                description: "boox".to_string(),
+                capacity: VIRTUAL_CARD_BYTES,
+                backing_dir: card,
+                read_only: false,
+            },
+        ],
+        ..VirtualDeviceConfig::default()
+    };
+    let _ = register_virtual_device(&config);
+}
+
+fn key(location_id: u64, serial: Option<String>) -> DeviceKey {
+    DeviceKey {
+        location_id,
+        serial,
+    }
+}
+
+fn object(storage_id: u32, handle: u32) -> ObjectRef {
+    ObjectRef {
+        storage_id,
+        handle,
+    }
+}
+
+fn objects(json: &str) -> Result<Vec<ObjectRef>, String> {
+    let pairs: Vec<(u32, u32)> = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    Ok(pairs
+        .into_iter()
+        .map(|(storage_id, handle)| object(storage_id, handle))
+        .collect())
+}
+
+fn policy(text: &str) -> Result<ConflictPolicy, String> {
+    match text {
+        "ask" => Ok(ConflictPolicy::Ask),
+        "overwrite" => Ok(ConflictPolicy::Overwrite),
+        "skip" => Ok(ConflictPolicy::Skip),
+        "keep_both" => Ok(ConflictPolicy::KeepBoth),
+        other => Err(format!("未知的冲突策略：{other}")),
+    }
+}
+
+fn choice(text: &str) -> Result<ConflictChoice, String> {
+    match text {
+        "overwrite" => Ok(ConflictChoice::Overwrite),
+        "skip" => Ok(ConflictChoice::Skip),
+        "keep_both" => Ok(ConflictChoice::KeepBoth),
+        other => Err(format!("未知的冲突选择：{other}")),
+    }
+}
+
+fn transfer_options(policy_text: &str) -> Result<TransferOptions, String> {
+    let mut options = TransferOptions::default();
+    options.conflict = policy(policy_text)?;
+    Ok(options)
+}
+
+fn json<T: serde::Serialize>(value: &T) -> Result<String, String> {
+    serde_json::to_string(value).map_err(|e| e.to_string())
+}
+
+fn failure(error: Failure) -> String {
+    json(&error).unwrap_or_else(|_| error.detail.clone())
+}
+
+#[module]
+impl Lvma {
+    /// 当前设备列表（重新枚举一次）。
+    pub async fn devices() -> Result<String, String> {
+        json(&engine().list_devices().await.map_err(failure)?)
+    }
+
+    /// 重新枚举设备。
+    pub async fn rescan() -> Result<String, String> {
+        json(&engine().rescan_devices().await.map_err(failure)?)
+    }
+
+    /// 连接设备，返回会话信息（含存储列表）。
+    pub async fn connect(location_id: u64, serial: Option<String>) -> Result<String, String> {
+        json(&engine().connect(key(location_id, serial)).await.map_err(failure)?)
+    }
+
+    /// 断开设备。
+    pub async fn disconnect(location_id: u64, serial: Option<String>) -> Result<String, String> {
+        engine()
+            .disconnect(key(location_id, serial))
+            .await
+            .map_err(failure)?;
+        Ok("null".to_string())
+    }
+
+    /// 刷新存储列表与容量。
+    pub async fn storages(location_id: u64, serial: Option<String>) -> Result<String, String> {
+        json(&engine().storages(key(location_id, serial)).await.map_err(failure)?)
+    }
+
+    /// 列出一个文件夹。
+    pub async fn list(
+        location_id: u64,
+        serial: Option<String>,
+        storage_id: u32,
+        handle: u32,
+        include_hidden: bool,
+    ) -> Result<String, String> {
+        let mut options = ListOptions::default();
+        options.include_hidden = include_hidden;
+        json(
+            &engine()
+                .list(key(location_id, serial), object(storage_id, handle), options)
+                .await
+                .map_err(failure)?,
+        )
+    }
+
+    /// 新建文件夹，返回新文件夹的引用。
+    pub async fn create_folder(
+        location_id: u64,
+        serial: Option<String>,
+        storage_id: u32,
+        handle: u32,
+        name: String,
+    ) -> Result<String, String> {
+        json(
+            &engine()
+                .create_folder(key(location_id, serial), object(storage_id, handle), name)
+                .await
+                .map_err(failure)?,
+        )
+    }
+
+    /// 重命名。
+    pub async fn rename(
+        location_id: u64,
+        serial: Option<String>,
+        storage_id: u32,
+        handle: u32,
+        new_name: String,
+    ) -> Result<String, String> {
+        engine()
+            .rename(key(location_id, serial), object(storage_id, handle), new_name)
+            .await
+            .map_err(failure)?;
+        Ok("null".to_string())
+    }
+
+    /// 删除，`objects` 是 `[[storage_id, handle], ...]` 的 JSON。
+    pub async fn delete(
+        location_id: u64,
+        serial: Option<String>,
+        objects_json: String,
+    ) -> Result<String, String> {
+        let items = objects(&objects_json)?;
+        json(
+            &engine()
+                .delete(key(location_id, serial), items)
+                .await
+                .map_err(failure)?,
+        )
+    }
+
+    /// 移动，`objects` 是 `[[storage_id, handle], ...]` 的 JSON。
+    pub async fn move_objects(
+        location_id: u64,
+        serial: Option<String>,
+        objects_json: String,
+        dest_storage: u32,
+        dest_handle: u32,
+        policy_text: String,
+    ) -> Result<String, String> {
+        let items = objects(&objects_json)?;
+        json(
+            &engine()
+                .move_objects(
+                    key(location_id, serial),
+                    items,
+                    object(dest_storage, dest_handle),
+                    policy(&policy_text)?,
+                )
+                .await
+                .map_err(failure)?,
+        )
+    }
+
+    /// 复制，`objects` 是 `[[storage_id, handle], ...]` 的 JSON。
+    pub async fn copy_objects(
+        location_id: u64,
+        serial: Option<String>,
+        objects_json: String,
+        dest_storage: u32,
+        dest_handle: u32,
+        policy_text: String,
+    ) -> Result<String, String> {
+        let items = objects(&objects_json)?;
+        json(
+            &engine()
+                .copy_objects(
+                    key(location_id, serial),
+                    items,
+                    object(dest_storage, dest_handle),
+                    policy(&policy_text)?,
+                )
+                .await
+                .map_err(failure)?,
+        )
+    }
+
+    /// 上传本机文件/文件夹到设备目录，`local_paths` 是路径数组的 JSON；返回传输编号。
+    pub async fn upload(
+        location_id: u64,
+        serial: Option<String>,
+        local_paths_json: String,
+        dest_storage: u32,
+        dest_handle: u32,
+        policy_text: String,
+    ) -> Result<String, String> {
+        let paths: Vec<PathBuf> = serde_json::from_str(&local_paths_json).map_err(|e| e.to_string())?;
+        let id = engine()
+            .upload(
+                key(location_id, serial),
+                paths,
+                object(dest_storage, dest_handle),
+                transfer_options(&policy_text)?,
+            )
+            .await
+            .map_err(failure)?;
+        Ok(id.to_string())
+    }
+
+    /// 下载设备对象到本机目录，`objects` 是 `[[storage_id, handle], ...]` 的 JSON；返回传输编号。
+    pub async fn download(
+        location_id: u64,
+        serial: Option<String>,
+        objects_json: String,
+        local_dir: String,
+        policy_text: String,
+    ) -> Result<String, String> {
+        let items = objects(&objects_json)?;
+        let id = engine()
+            .download(
+                key(location_id, serial),
+                items,
+                PathBuf::from(local_dir),
+                transfer_options(&policy_text)?,
+            )
+            .await
+            .map_err(failure)?;
+        Ok(id.to_string())
+    }
+
+    /// 取消传输。
+    pub async fn cancel(transfer_id: u64) -> Result<String, String> {
+        engine().cancel(transfer_id).await.map_err(failure)?;
+        Ok("null".to_string())
+    }
+
+    /// 回答同名冲突。
+    pub async fn resolve_conflict(
+        request_id: u64,
+        choice_text: String,
+        apply_to_all: bool,
+    ) -> Result<String, String> {
+        engine()
+            .resolve_conflict(request_id, choice(&choice_text)?, apply_to_all)
+            .await
+            .map_err(failure)?;
+        Ok("null".to_string())
+    }
+
+    /// 诊断快照（JSON 字符串）。
+    pub async fn diagnose() -> Result<String, String> {
+        let diagnostics = engine().diagnose().await.map_err(failure)?;
+        Ok(diagnostics.to_json())
+    }
+
+    /// 等下一条引擎事件；返回事件 JSON，通道关闭时返回 `null`。
+    pub async fn next_event() -> Result<String, String> {
+        let mut receiver = {
+            let mut slot = RECEIVER.lock().map_err(|_| "事件通道锁坏了".to_string())?;
+            slot.take()
+        };
+        if receiver.is_none() {
+            receiver = Some(engine().subscribe());
+        }
+        let mut rx = receiver.ok_or_else(|| "事件通道不可用".to_string())?;
+        let event = rx.recv().await;
+        {
+            let mut slot = RECEIVER.lock().map_err(|_| "事件通道锁坏了".to_string())?;
+            *slot = Some(rx);
+        }
+        json(&event)
+    }
+
+    /// 列本机目录（Mac 本地栏）。首次访问 Downloads/Desktop 会触发 macOS 的 TCC 授权。
+    pub async fn host_list(path: String) -> Result<String, String> {
+        let dir = PathBuf::from(&path);
+        let reader = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let mut entries: Vec<serde_json::Value> = Vec::new();
+        for entry in reader.flatten() {
+            let meta = entry.metadata().ok();
+            let modified_ms = meta
+                .as_ref()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64);
+            entries.push(serde_json::json!({
+                "name": entry.file_name().to_string_lossy(),
+                "is_dir": meta.as_ref().is_some_and(|m| m.is_dir()),
+                "size": meta.as_ref().map(|m| m.len()).unwrap_or(0),
+                "modified_ms": modified_ms,
+            }));
+        }
+        entries.sort_by(|a, b| {
+            let dir_a = a["is_dir"].as_bool().unwrap_or(false);
+            let dir_b = b["is_dir"].as_bool().unwrap_or(false);
+            dir_b.cmp(&dir_a).then_with(|| {
+                let name_a = a["name"].as_str().unwrap_or("").to_lowercase();
+                let name_b = b["name"].as_str().unwrap_or("").to_lowercase();
+                name_a.cmp(&name_b)
+            })
+        });
+        json(&entries)
+    }
+
+    /// 本机常用目录（Downloads、Desktop、Documents）。
+    pub async fn home_dirs() -> Result<String, String> {
+        let home = std::env::var("HOME").map_err(|_| "没有 HOME 环境变量".to_string())?;
+        let home = PathBuf::from(home);
+        let dirs: Vec<serde_json::Value> = [("Downloads", "Downloads"), ("Desktop", "Desktop"), ("Documents", "Documents")]
+            .iter()
+            .map(|(label, dir)| {
+                serde_json::json!({
+                    "name": label,
+                    "path": home.join(dir).to_string_lossy(),
+                })
+            })
+            .collect();
+        json(&dirs)
+    }
+}
