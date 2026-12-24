@@ -11,16 +11,18 @@
 - [ ] nshm 持有 `Engine`，导出 `devices/rescan/connect/storages/list/diagnose` 与 `nextEvents`；验证 nshm async 任务能否 await 引擎事件通道（不行改轮询）。
 - [ ] 1024×640 空窗口 + 顶栏 + 状态行出来。
 
-## 阶段 2：浏览
+## 阶段 2：浏览（2026-12-24 完成）
 
-- [ ] `theme.ts` 令牌与根样式；深/浅 + 4 强调色切换。
-- [ ] 存储卷 Tab（容量微条）、目录 Tab、表头、虚拟化列表、排序、隐藏项、筛选（⌘F）。
-- [ ] 单栏/TC 双栏（⌘\）、中缝动作桥、Tab 切栏、活动栏焦点线。
-- [ ] 选择（单击/⌘/⇧）、↑↓、⏎ 进入、⌘↑ 上级。
+- [x] `theme.ts` 令牌与根样式；深/浅 + 4 强调色切换（`nsh test --target macos` 验证 bg #1c1d21ff → #f5f6f8ff）。
+- [x] 存储卷 Tab（容量微条）、目录 Tab（根目录文件夹，带后台计数）、表头、虚拟化列表、排序、隐藏项、筛选（⌘F；Esc 清空并归还焦点）。
+- [x] 单栏/TC 双栏（`⌘\`，实测宽 1024 / 496）、中缝动作桥、Tab 切栏、活动栏焦点线。
+- [x] 选择（单击/⌘/⇧）、↑↓、⏎ 进入、⌘↑ 上级（macOS 目标实测：选择、进入、返回、Esc 正常）。
+- [x] 本机栏（Mac 本地 Downloads/Desktop/Documents）在阶段 2 已随 `hostList/homeDirs` 落地；TCC 拒绝路径未实测，留阶段 3。
+- [x] 传输条/冲突条/基本操作（复制移动、新建、重命名、删除、快速移动、诊断抽屉）已接引擎命令与事件；写入类操作只在虚拟设备上验证，真机未写。
 
 ## 阶段 3：Mac 本地栏
 
-- [ ] `hostList/homeDirs`（Rust `std::fs`）；左栏「Mac 本地」Downloads/Desktop 列表。
+- [x] `hostList/homeDirs`（Rust `std::fs`）；左栏「Mac 本地」Downloads/Desktop 列表（已实现，读取 ~/Downloads 成功）。
 - [ ] 首次访问的 TCC 弹窗实测并记录；拒绝时降级到 `nsh` 文件选择面板。
 
 ## 阶段 4：操作与传输

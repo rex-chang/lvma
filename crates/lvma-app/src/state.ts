@@ -1,0 +1,1056 @@
+// 应用状态与动作：设备、两栏、选择、操作、事件泵、对话框。
+import { signal } from "nsh";
+import { api, errorText, parseFailure } from "./bridge";
+import { baseName, failureText, formatDeviceTime, formatHostTime, storageLabel } from "./format";
+import type {
+  CopyReport,
+  DeviceInfo,
+  DeviceKey,
+  Entry,
+  Event,
+  HomeDir,
+  ItemResult,
+  MoveReport,
+  ObjectRef,
+  SessionInfo,
+  StorageInfo,
+  TransferOutcome,
+  TransferProgress,
+  TransferReport,
+} from "./types";
+
+export type SortKey = "name" | "size" | "date";
+
+export interface Item {
+  name: string;
+  isFolder: boolean;
+  size: number;
+  modifiedLabel: string;
+  modifiedMs: number;
+  hidden: boolean;
+  object?: ObjectRef;
+  hostPath?: string;
+}
+
+export interface FolderRef {
+  name: string;
+  handle?: number;
+  path?: string;
+}
+
+export interface DirTab {
+  label: string;
+  handle?: number;
+  path?: string;
+  count?: number;
+}
+
+export interface PaneState {
+  kind: "host" | "device";
+  volumeId: string;
+  storageId: number;
+  dirTabs: DirTab[];
+  activeTab: number;
+  stack: FolderRef[];
+  items: Item[];
+  selected: string[];
+  cursor: number;
+  sortKey: SortKey;
+  sortAsc: boolean;
+  filter: string;
+  loading: boolean;
+  error: string;
+}
+
+export interface TransferRec {
+  id: number;
+  label: string;
+  progress: TransferProgress | null;
+  done: boolean;
+  outcome?: TransferOutcome;
+  summary: string;
+}
+
+export interface QuickTarget {
+  label: string;
+  storageId: number;
+  handle: number;
+}
+
+export type Dialog =
+  | { kind: "new-folder"; value: string }
+  | { kind: "rename"; value: string; object: ObjectRef; oldName: string }
+  | { kind: "delete"; items: Item[] }
+  | { kind: "quick-move"; query: string; targets: QuickTarget[]; index: number; loading: boolean }
+  | { kind: "diagnose"; json: string; loading: boolean };
+
+export interface AppState {
+  layout: "single" | "dual";
+  activePane: 0 | 1;
+  panes: [PaneState, PaneState];
+  devices: DeviceInfo[];
+  device: DeviceInfo | null;
+  storages: StorageInfo[];
+  sessionState: "none" | "connecting" | "ready" | "disconnected";
+  sessionReason: string;
+  hostDirs: HomeDir[];
+  showHidden: boolean;
+  transfers: TransferRec[];
+  conflict: { request_id: number; item: string; existing_name: string; applyAll: boolean } | null;
+  dialog: Dialog | null;
+  toast: string | null;
+}
+
+const TOAST_MS = 3200;
+const RELOAD_DEBOUNCE_MS = 180;
+const MAX_RECENT_TRANSFERS = 6;
+const MAX_DIR_TABS = 5;
+const MAX_NAME_UNITS = 26;
+
+function emptyPane(kind: "host" | "device", volumeId: string, storageId = 0): PaneState {
+  return {
+    kind,
+    volumeId,
+    storageId,
+    dirTabs: [],
+    activeTab: -1,
+    stack: [],
+    items: [],
+    selected: [],
+    cursor: 0,
+    sortKey: "name",
+    sortAsc: true,
+    filter: "",
+    loading: false,
+    error: "",
+  };
+}
+
+export const S = signal<AppState>({
+  layout: "dual",
+  activePane: 1,
+  panes: [emptyPane("host", "host"), emptyPane("device", "")],
+  devices: [],
+  device: null,
+  storages: [],
+  sessionState: "none",
+  sessionReason: "",
+  hostDirs: [],
+  showHidden: false,
+  transfers: [],
+  conflict: null,
+  dialog: null,
+  toast: null,
+});
+
+export const paneListRefs: [{ scrollToIndex: (o: { index: number }) => void } | null, { scrollToIndex: (o: { index: number }) => void } | null] = [null, null];
+export const filterRef: { current: { focus: () => void } | null } = { current: null };
+export const rootRef: { current: { focus: () => void } | null } = { current: null };
+
+export function focusRoot() {
+  const root = rootRef.current;
+  if (root) root.focus();
+}
+
+function set(patch: Partial<AppState>) {
+  S.set({ ...S(), ...patch });
+}
+
+function patchPane(index: 0 | 1, patch: Partial<PaneState>) {
+  const s = S();
+  const panes: [PaneState, PaneState] = [s.panes[0], s.panes[1]];
+  panes[index] = { ...panes[index], ...patch };
+  S.set({ ...s, panes });
+}
+
+function deviceKey(): DeviceKey | null {
+  const d = S().device;
+  return d ? d.key : null;
+}
+
+function sameKey(a: DeviceKey, b: DeviceKey): boolean {
+  return a.location_id === b.location_id && a.serial === b.serial;
+}
+
+function currentHandle(pane: PaneState): number {
+  const top = pane.stack[pane.stack.length - 1];
+  return top?.handle ?? 0;
+}
+
+function currentPath(pane: PaneState): string {
+  const top = pane.stack[pane.stack.length - 1];
+  return top?.path ?? "";
+}
+
+function currentObject(pane: PaneState): ObjectRef {
+  return { storage_id: pane.storageId, handle: currentHandle(pane) };
+}
+
+export function volumeLabel(volumeId: string): string {
+  if (volumeId === "host") return "Mac 本地";
+  const id = Number(volumeId.slice(2));
+  const storage = S().storages.find((s) => s.id === id);
+  return storage ? storageLabel(storage.description, false) : "存储";
+}
+
+export function visibleItems(pane: PaneState, showHidden: boolean): Item[] {
+  const needle = pane.filter.trim().toLowerCase();
+  const list = pane.items.filter(
+    (item) => (showHidden || !item.hidden) && (needle === "" || item.name.toLowerCase().includes(needle)),
+  );
+  const dir = pane.sortAsc ? 1 : -1;
+  return [...list].sort((a, b) => {
+    if (a.isFolder !== b.isFolder) return a.isFolder ? -1 : 1;
+    let cmp = 0;
+    if (pane.sortKey === "name") cmp = a.name.localeCompare(b.name, "zh-CN", { numeric: true });
+    else if (pane.sortKey === "size") cmp = a.size - b.size;
+    else cmp = a.modifiedMs - b.modifiedMs;
+    return cmp * dir;
+  });
+}
+
+export function selectedItems(): Item[] {
+  const s = S();
+  const pane = s.panes[s.activePane];
+  const chosen = new Set(pane.selected);
+  return visibleItems(pane, s.showHidden).filter((item) => chosen.has(item.name));
+}
+
+function showToast(text: string) {
+  set({ toast: text });
+  setTimeout(() => {
+    if (S().toast === text) set({ toast: null });
+  }, TOAST_MS);
+}
+
+// ---------- 列目录 ----------
+
+const loadSeq: [number, number] = [0, 0];
+
+function toItem(entry: Entry): Item {
+  const ts = entry.modified;
+  return {
+    name: entry.name,
+    isFolder: entry.is_folder,
+    size: entry.size,
+    modifiedLabel: formatDeviceTime(ts),
+    modifiedMs: ts ? Date.UTC(ts.year, ts.month - 1, ts.day, ts.hour, ts.minute, ts.second) : 0,
+    hidden: entry.name.startsWith("."),
+    object: entry.object,
+  };
+}
+
+async function loadPane(index: 0 | 1) {
+  const pane = S().panes[index];
+  const seq = ++loadSeq[index];
+  patchPane(index, { loading: true, error: "" });
+  try {
+    let items: Item[];
+    if (pane.kind === "host") {
+      const path = currentPath(pane);
+      const list = await api.hostList(path);
+      items = list.map((h) => ({
+        name: h.name,
+        isFolder: h.is_dir,
+        size: h.size,
+        modifiedLabel: formatHostTime(h.modified_ms),
+        modifiedMs: h.modified_ms ?? 0,
+        hidden: h.name.startsWith("."),
+        hostPath: `${path === "/" ? "" : path}/${h.name}`,
+      }));
+    } else {
+      const key = deviceKey();
+      if (!key) {
+        patchPane(index, { items: [], loading: false });
+        return;
+      }
+      const list = await api.list(key, pane.storageId, currentHandle(pane), S().showHidden);
+      items = list.map(toItem);
+    }
+    if (seq !== loadSeq[index]) return;
+    const cur = S().panes[index];
+    const names = new Set(items.map((item) => item.name));
+    patchPane(index, {
+      items,
+      loading: false,
+      selected: cur.selected.filter((name) => names.has(name)),
+      cursor: 0,
+    });
+  } catch (e) {
+    if (seq !== loadSeq[index]) return;
+    const failure = parseFailure(e);
+    patchPane(index, { items: [], loading: false, error: failure ? failureText(failure) : errorText(e) });
+  }
+}
+
+async function openHostPane(index: 0 | 1, path: string, name: string) {
+  const dirs = S().hostDirs.map((d): DirTab => ({ label: d.name, path: d.path }));
+  const tabIndex = S().hostDirs.findIndex((d) => d.path === path);
+  patchPane(index, {
+    kind: "host",
+    volumeId: "host",
+    storageId: 0,
+    dirTabs: dirs,
+    activeTab: tabIndex,
+    stack: [{ name, path }],
+    selected: [],
+    cursor: 0,
+    filter: "",
+    items: [],
+  });
+  await loadPane(index);
+}
+
+async function openDeviceVolume(index: 0 | 1, storageId: number) {
+  const key = deviceKey();
+  const storage = S().storages.find((s) => s.id === storageId);
+  const volumeId = `s:${storageId}`;
+  patchPane(index, {
+    kind: "device",
+    volumeId,
+    storageId,
+    dirTabs: [],
+    activeTab: -1,
+    stack: [{ name: storage ? storageLabel(storage.description, false) : "存储", handle: 0 }],
+    selected: [],
+    cursor: 0,
+    filter: "",
+    items: [],
+  });
+  await loadPane(index);
+  if (!key) return;
+  try {
+    const root = await api.list(key, storageId, 0, true);
+    if (S().panes[index].volumeId !== volumeId) return;
+    const folders = root
+      .filter((e) => e.is_folder)
+      .sort((a, b) => a.name.localeCompare(b.name, "zh-CN", { numeric: true }))
+      .slice(0, MAX_DIR_TABS);
+    const tabs: DirTab[] = folders.map((f) => ({ label: f.name, handle: f.object.handle }));
+    patchPane(index, { dirTabs: tabs });
+    void fillTabCounts(index, volumeId, tabs);
+  } catch {
+    // 根目录列不出时，当前目录的列表会显示错误
+  }
+}
+
+async function fillTabCounts(index: 0 | 1, volumeId: string, tabs: DirTab[]) {
+  const key = deviceKey();
+  if (!key) return;
+  for (const tab of tabs) {
+    if (tab.handle === undefined) continue;
+    try {
+      const children = await api.list(key, S().panes[index].storageId, tab.handle, false);
+      const cur = S().panes[index];
+      if (cur.volumeId !== volumeId) return;
+      patchPane(index, {
+        dirTabs: cur.dirTabs.map((t) => (t.handle === tab.handle ? { ...t, count: children.length } : t)),
+      });
+    } catch {
+      // 计数失败不影响浏览
+    }
+  }
+}
+
+export async function openDirTab(index: 0 | 1, tabIndex: number) {
+  focusRoot();
+  const pane = S().panes[index];
+  const tab = pane.dirTabs[tabIndex];
+  if (!tab) return;
+  if (pane.kind === "host") {
+    await openHostPane(index, tab.path ?? "", tab.label);
+    return;
+  }
+  const root = pane.stack[0] ?? { name: volumeLabel(pane.volumeId), handle: 0 };
+  patchPane(index, {
+    activeTab: tabIndex,
+    stack: [root, { name: tab.label, handle: tab.handle }],
+    selected: [],
+    cursor: 0,
+    items: [],
+  });
+  await loadPane(index);
+}
+
+export async function openFolderItem(index: 0 | 1, item: Item) {
+  if (!item.isFolder) return;
+  focusRoot();
+  const pane = S().panes[index];
+  if (pane.kind === "host") {
+    patchPane(index, {
+      stack: [...pane.stack, { name: item.name, path: item.hostPath }],
+      activeTab: -1,
+      selected: [],
+      cursor: 0,
+      items: [],
+    });
+  } else {
+    patchPane(index, {
+      stack: [...pane.stack, { name: item.name, handle: item.object?.handle ?? 0 }],
+      activeTab: -1,
+      selected: [],
+      cursor: 0,
+      items: [],
+    });
+  }
+  await loadPane(index);
+}
+
+export async function goUp(index: 0 | 1) {
+  focusRoot();
+  const pane = S().panes[index];
+  if (pane.stack.length <= 1) return;
+  const stack = pane.stack.slice(0, -1);
+  let activeTab = -1;
+  if (stack.length === 2) {
+    const top = stack[1];
+    activeTab = pane.dirTabs.findIndex((t) => t.handle === top.handle && t.handle !== undefined);
+  }
+  patchPane(index, { stack, activeTab, selected: [], cursor: 0, items: [] });
+  await loadPane(index);
+}
+
+export async function switchVolume(index: 0 | 1, volumeId: string) {
+  if (S().panes[index].volumeId === volumeId) return;
+  focusRoot();
+  set({ activePane: index });
+  if (volumeId === "host") {
+    const first = S().hostDirs[0];
+    if (first) await openHostPane(index, first.path, first.name);
+    return;
+  }
+  await openDeviceVolume(index, Number(volumeId.slice(2)));
+}
+
+// ---------- 选择与排序 ----------
+
+const anchors: [number, number] = [0, 0];
+
+function scrollPaneTo(index: 0 | 1, row: number) {
+  paneListRefs[index]?.scrollToIndex({ index: row });
+}
+
+export function selectRow(index: 0 | 1, row: number, mods: { platform: boolean; control: boolean; shift: boolean }, clickCount: number) {
+  focusRoot();
+  const s = S();
+  const pane = s.panes[index];
+  const items = visibleItems(pane, s.showHidden);
+  const item = items[row];
+  if (!item) return;
+  if (s.activePane !== index) set({ activePane: index });
+  if (clickCount >= 2) {
+    if (item.isFolder) {
+      void openFolderItem(index, item);
+    } else {
+      if (s.activePane !== index) set({ activePane: index });
+      patchPane(index, { selected: [item.name], cursor: row });
+      anchors[index] = row;
+    }
+    return;
+  }
+  const cmd = mods.platform || mods.control;
+  if (mods.shift) {
+    const a = Math.min(anchors[index], row);
+    const b = Math.max(anchors[index], row);
+    patchPane(index, { cursor: row, selected: items.slice(a, b + 1).map((i) => i.name) });
+    return;
+  }
+  if (cmd) {
+    const has = pane.selected.includes(item.name);
+    const next = has ? pane.selected.filter((n) => n !== item.name) : [...pane.selected, item.name];
+    patchPane(index, { cursor: row, selected: next });
+    anchors[index] = row;
+    return;
+  }
+  patchPane(index, { cursor: row, selected: [item.name] });
+  anchors[index] = row;
+}
+
+export function moveCursor(delta: number, extend: boolean) {
+  const s = S();
+  const index = s.activePane;
+  const pane = s.panes[index];
+  const items = visibleItems(pane, s.showHidden);
+  if (items.length === 0) return;
+  const cur = Math.min(Math.max(pane.cursor, 0), items.length - 1);
+  const next = Math.min(items.length - 1, Math.max(0, cur + delta));
+  if (extend) {
+    const a = Math.min(anchors[index], next);
+    const b = Math.max(anchors[index], next);
+    patchPane(index, { cursor: next, selected: items.slice(a, b + 1).map((i) => i.name) });
+  } else {
+    patchPane(index, { cursor: next, selected: [items[next].name] });
+    anchors[index] = next;
+  }
+  scrollPaneTo(index, next);
+}
+
+export function toggleSort(index: 0 | 1, key: SortKey) {
+  focusRoot();
+  const pane = S().panes[index];
+  if (pane.sortKey === key) patchPane(index, { sortAsc: !pane.sortAsc });
+  else patchPane(index, { sortKey: key, sortAsc: key === "name" });
+}
+
+export function setFilter(index: 0 | 1, value: string) {
+  patchPane(index, { filter: value, cursor: 0 });
+}
+
+export function toggleHidden() {
+  focusRoot();
+  set({ showHidden: !S().showHidden });
+  void reloadDevicePanes();
+}
+
+export function toggleLayout() {
+  focusRoot();
+  const next = S().layout === "dual" ? "single" : "dual";
+  set({ layout: next });
+  if (next === "dual") {
+    const s = S();
+    if (s.panes[0].stack.length === 0 && s.hostDirs.length > 0) {
+      void openHostPane(0, s.hostDirs[0].path, s.hostDirs[0].name);
+    }
+    if (s.panes[1].stack.length === 0 && s.device && s.storages.length > 0) {
+      void openDeviceVolume(1, defaultStorageId());
+    }
+  }
+}
+
+export function selectPane(index: 0 | 1) {
+  if (S().activePane !== index) set({ activePane: index });
+  focusRoot();
+}
+
+export function switchActivePane() {
+  if (S().layout !== "dual") return;
+  set({ activePane: S().activePane === 0 ? 1 : 0 });
+}
+
+// ---------- 设备与会话 ----------
+
+const EXTERNAL_CARD_LABEL = "boox";
+
+function defaultStorageId(): number {
+  const storages = S().storages;
+  const card = storages.find((s) => s.description.toLowerCase().includes(EXTERNAL_CARD_LABEL));
+  return (card ?? storages[storages.length - 1]).id;
+}
+
+async function setupDevicePane() {
+  if (S().storages.length === 0) return;
+  await openDeviceVolume(1, defaultStorageId());
+}
+
+async function connectDevice(device: DeviceInfo) {
+  set({ device, sessionState: "connecting", sessionReason: "" });
+  try {
+    const info: SessionInfo = await api.connect(device.key);
+    set({ storages: info.storages, sessionState: "ready", sessionReason: "" });
+    await setupDevicePane();
+  } catch (e) {
+    const failure = parseFailure(e);
+    set({ sessionState: "disconnected", sessionReason: failure ? failureText(failure) : errorText(e) });
+  }
+}
+
+async function refreshStorages() {
+  const key = deviceKey();
+  if (!key || S().sessionState !== "ready") return;
+  try {
+    const storages = await api.storages(key);
+    set({ storages });
+  } catch {
+    // 状态事件会负责断开提示
+  }
+}
+
+let reloadTimer: number | null = null;
+
+function scheduleReloadDevicePanes() {
+  if (reloadTimer !== null) return;
+  reloadTimer = setTimeout(() => {
+    reloadTimer = null;
+    void reloadDevicePanes();
+  }, RELOAD_DEBOUNCE_MS);
+}
+
+async function reloadDevicePanes() {
+  const s = S();
+  const tasks: Promise<void>[] = [];
+  for (const index of [0, 1] as const) {
+    if (s.panes[index].kind === "device" && s.panes[index].stack.length > 0) tasks.push(loadPane(index));
+  }
+  await Promise.all(tasks);
+}
+
+// ---------- 操作 ----------
+
+function summarizeReport(items: { name: string; outcome: string }[]): string {
+  const moved = items.filter((i) => i.outcome !== "Skipped" && !i.outcome.startsWith("Failed")).length;
+  const skipped = items.filter((i) => i.outcome === "Skipped").length;
+  const failed = items.length - moved - skipped;
+  const parts = [`完成 ${moved} 项`];
+  if (skipped > 0) parts.push(`跳过 ${skipped} 项`);
+  if (failed > 0) parts.push(`失败 ${failed} 项`);
+  return parts.join("，");
+}
+
+function outcomeKind(outcome: unknown): { kind: "ok" | "skip" | "fail"; text: string } {
+  if (outcome === "Skipped") return { kind: "skip", text: "Skipped" };
+  if (typeof outcome === "string" && outcome.startsWith("Failed")) return { kind: "fail", text: outcome };
+  if (outcome && typeof outcome === "object") {
+    if ("Failed" in outcome) return { kind: "fail", text: "Failed" };
+    if ("Moved" in outcome || "Copied" in outcome) return { kind: "ok", text: "Done" };
+  }
+  return { kind: "ok", text: String(outcome) };
+}
+
+function summarizeCopy(report: CopyReport): string {
+  const flat = report.items.map((item) => ({ name: item.name, outcome: outcomeKind(item.outcome).text }));
+  return `复制：${summarizeReport(flat)}`;
+}
+
+function summarizeMove(report: MoveReport): string {
+  const flat = report.items.map((item) => ({ name: item.name, outcome: outcomeKind(item.outcome).text }));
+  return `移动：${summarizeReport(flat)}`;
+}
+
+function registerTransfer(id: number, label: string) {
+  const rec: TransferRec = { id, label, progress: null, done: false, summary: "" };
+  set({ transfers: [...S().transfers, rec].slice(-MAX_RECENT_TRANSFERS) });
+}
+
+export async function copyToOther() {
+  focusRoot();
+  const s = S();
+  const from = s.activePane;
+  const to: 0 | 1 = from === 0 ? 1 : 0;
+  const src = s.panes[from];
+  const dst = s.panes[to];
+  const items = selectedItems();
+  if (items.length === 0) {
+    showToast("先选中要复制的条目");
+    return;
+  }
+  if (s.layout === "single") {
+    showToast("双栏下才能复制到对面（⌘\\ 切换）");
+    return;
+  }
+  const key = deviceKey();
+  try {
+    if (src.kind === "host" && dst.kind === "device") {
+      if (!key) return;
+      const paths = items.map((i) => i.hostPath ?? "");
+      const id = await api.upload(key, paths, currentObject(dst), "ask");
+      registerTransfer(id, `上传 ${items.length} 项到 ${volumeLabel(dst.volumeId)}`);
+    } else if (src.kind === "device" && dst.kind === "host") {
+      if (!key) return;
+      const objects = items.map((i) => i.object!);
+      const id = await api.download(key, objects, currentPath(dst), "ask");
+      registerTransfer(id, `下载 ${items.length} 项到 ${baseName(currentPath(dst)) || "本机"}`);
+    } else if (src.kind === "device" && dst.kind === "device") {
+      if (!key) return;
+      const objects = items.map((i) => i.object!);
+      const report = await api.copy(key, objects, currentObject(dst), "ask");
+      showToast(summarizeCopy(report));
+      scheduleReloadDevicePanes();
+    } else {
+      showToast("本机栏之间请用 Finder 复制");
+    }
+  } catch (e) {
+    showToast(errorText(e));
+  }
+}
+
+export async function moveToOther() {
+  focusRoot();
+  const s = S();
+  const from = s.activePane;
+  const to: 0 | 1 = from === 0 ? 1 : 0;
+  const src = s.panes[from];
+  const dst = s.panes[to];
+  const items = selectedItems();
+  if (items.length === 0) {
+    showToast("先选中要移动的条目");
+    return;
+  }
+  if (s.layout === "single") {
+    showToast("双栏下才能移动到对面（⌘\\ 切换）");
+    return;
+  }
+  if (src.kind === "host") {
+    showToast("本机文件到设备是复制（上传）；移动只在设备内进行");
+    return;
+  }
+  if (dst.kind !== "device") {
+    showToast("移动到本机请先用 ⌘C 下载，再在设备上删除");
+    return;
+  }
+  const key = deviceKey();
+  if (!key) return;
+  try {
+    const objects = items.map((i) => i.object!);
+    const report = await api.move(key, objects, currentObject(dst), "ask");
+    showToast(summarizeMove(report));
+    scheduleReloadDevicePanes();
+  } catch (e) {
+    showToast(errorText(e));
+  }
+}
+
+export function cancelTransfer(id: number) {
+  void api.cancel(id).catch((e) => showToast(errorText(e)));
+}
+
+// ---------- 对话框 ----------
+
+export function openDialog(dialog: Dialog) {
+  set({ dialog });
+}
+
+export function closeDialog() {
+  set({ dialog: null });
+  setTimeout(focusRoot, 0);
+}
+
+export function setDialogValue(value: string) {
+  const dialog = S().dialog;
+  if (!dialog) return;
+  if (dialog.kind === "new-folder" || dialog.kind === "rename") set({ dialog: { ...dialog, value } });
+  else if (dialog.kind === "quick-move") set({ dialog: { ...dialog, query: value, index: 0 } });
+}
+
+export async function copyFromPane(from: 0 | 1) {
+  if (S().activePane !== from) set({ activePane: from });
+  await copyToOther();
+}
+
+export function openNewFolder() {
+  const s = S();
+  const pane = s.panes[s.activePane];
+  if (pane.kind !== "device") {
+    showToast("本机栏请用 Finder 新建文件夹");
+    return;
+  }
+  if (!deviceKey()) {
+    showToast("设备未连接");
+    return;
+  }
+  set({ dialog: { kind: "new-folder", value: "新建文件夹" } });
+}
+
+export async function confirmNewFolder() {
+  const dialog = S().dialog;
+  if (!dialog || dialog.kind !== "new-folder") return;
+  const name = dialog.value.trim();
+  set({ dialog: null });
+  setTimeout(focusRoot, 0);
+  const s = S();
+  const pane = s.panes[s.activePane];
+  const key = deviceKey();
+  if (!key || pane.kind !== "device") return;
+  try {
+    await api.createFolder(key, currentObject(pane), name);
+    showToast(`已新建文件夹 ${name}`);
+    scheduleReloadDevicePanes();
+  } catch (e) {
+    const failure = parseFailure(e);
+    showToast(failure ? failureText(failure) : errorText(e));
+  }
+}
+
+export function openRename() {
+  const s = S();
+  const pane = s.panes[s.activePane];
+  if (pane.kind !== "device") {
+    showToast("本机栏请在 Finder 里重命名");
+    return;
+  }
+  const items = selectedItems();
+  if (items.length !== 1) {
+    showToast("重命名要正好选中一项");
+    return;
+  }
+  const item = items[0];
+  if (!item.object) return;
+  set({ dialog: { kind: "rename", value: item.name, object: item.object, oldName: item.name } });
+}
+
+export async function confirmRename() {
+  const dialog = S().dialog;
+  if (!dialog || dialog.kind !== "rename") return;
+  const name = dialog.value.trim();
+  set({ dialog: null });
+  setTimeout(focusRoot, 0);
+  const key = deviceKey();
+  if (!key) return;
+  try {
+    await api.rename(key, dialog.object, name);
+    showToast(`已重命名为 ${name}`);
+    scheduleReloadDevicePanes();
+  } catch (e) {
+    const failure = parseFailure(e);
+    showToast(failure ? failureText(failure) : errorText(e));
+  }
+}
+
+export function openDelete() {
+  const s = S();
+  const pane = s.panes[s.activePane];
+  if (pane.kind !== "device") {
+    showToast("本机栏请在 Finder 里删除");
+    return;
+  }
+  const items = selectedItems();
+  if (items.length === 0) {
+    showToast("先选中要删除的条目");
+    return;
+  }
+  set({ dialog: { kind: "delete", items } });
+}
+
+export async function confirmDelete() {
+  const dialog = S().dialog;
+  if (!dialog || dialog.kind !== "delete") return;
+  set({ dialog: null });
+  setTimeout(focusRoot, 0);
+  const key = deviceKey();
+  if (!key) return;
+  try {
+    const report = await api.remove(key, dialog.items.map((i) => i.object!));
+    const failed = report.failure ? `；失败：${failureText(report.failure)}` : "";
+    showToast(`已删除 ${report.deleted.length} 项${failed}`);
+    scheduleReloadDevicePanes();
+  } catch (e) {
+    showToast(errorText(e));
+  }
+}
+
+export async function openQuickMove() {
+  const s = S();
+  const pane = s.panes[s.activePane];
+  if (pane.kind !== "device") {
+    showToast("快速移动只在设备内进行");
+    return;
+  }
+  if (selectedItems().length === 0) {
+    showToast("先选中要移动的条目");
+    return;
+  }
+  if (!deviceKey()) return;
+  set({ dialog: { kind: "quick-move", query: "", targets: [], index: 0, loading: true } });
+  const targets: QuickTarget[] = [];
+  for (const storage of S().storages) {
+    const label = storageLabel(storage.description, false);
+    targets.push({ label: `${label} / 根目录`, storageId: storage.id, handle: 0 });
+    try {
+      const root = await api.list(deviceKey()!, storage.id, 0, false);
+      for (const entry of root.filter((e) => e.is_folder)) {
+        targets.push({ label: `${label} / ${entry.name}`, storageId: storage.id, handle: entry.object.handle });
+      }
+    } catch {
+      // 该存储的目录列不出时只保留根目录
+    }
+  }
+  const dialog = S().dialog;
+  if (dialog && dialog.kind === "quick-move") {
+    set({ dialog: { ...dialog, targets, loading: false, index: 0 } });
+  }
+}
+
+export function quickMoveFiltered(): QuickTarget[] {
+  const dialog = S().dialog;
+  if (!dialog || dialog.kind !== "quick-move") return [];
+  const q = dialog.query.trim().toLowerCase();
+  return dialog.targets.filter((t) => q === "" || t.label.toLowerCase().includes(q));
+}
+
+export function setQuickMoveQuery(value: string) {
+  const dialog = S().dialog;
+  if (dialog && dialog.kind === "quick-move") set({ dialog: { ...dialog, query: value, index: 0 } });
+}
+
+export function moveQuickIndex(delta: number) {
+  const dialog = S().dialog;
+  if (!dialog || dialog.kind !== "quick-move") return;
+  const count = Math.max(1, quickMoveFiltered().length);
+  set({ dialog: { ...dialog, index: Math.min(count - 1, Math.max(0, dialog.index + delta)) } });
+}
+
+export async function confirmQuickMove(target?: QuickTarget) {
+  const dialog = S().dialog;
+  if (!dialog || dialog.kind !== "quick-move") return;
+  const chosen = target ?? quickMoveFiltered()[dialog.index];
+  if (!chosen) return;
+  const items = selectedItems();
+  set({ dialog: null });
+  setTimeout(focusRoot, 0);
+  const key = deviceKey();
+  if (!key) return;
+  try {
+    const report = await api.move(
+      key,
+      items.map((i) => i.object!),
+      { storage_id: chosen.storageId, handle: chosen.handle },
+      "ask",
+    );
+    showToast(summarizeMove(report));
+    scheduleReloadDevicePanes();
+  } catch (e) {
+    showToast(errorText(e));
+  }
+}
+
+export async function openDiagnose() {
+  set({ dialog: { kind: "diagnose", json: "", loading: true } });
+  try {
+    const json = await api.diagnose();
+    const dialog = S().dialog;
+    if (dialog && dialog.kind === "diagnose") set({ dialog: { ...dialog, json, loading: false } });
+  } catch (e) {
+    const dialog = S().dialog;
+    if (dialog && dialog.kind === "diagnose") set({ dialog: { ...dialog, json: `诊断失败：${errorText(e)}`, loading: false } });
+  }
+}
+
+export function answerConflict(choice: "keep_both" | "overwrite" | "skip") {
+  const conflict = S().conflict;
+  if (!conflict) return;
+  const applyAll = conflict.applyAll;
+  set({ conflict: null });
+  void api.resolveConflict(conflict.request_id, choice, applyAll).catch((e) => showToast(errorText(e)));
+}
+
+export function setConflictApplyAll(value: boolean) {
+  const conflict = S().conflict;
+  if (conflict) set({ conflict: { ...conflict, applyAll: value } });
+}
+
+// ---------- 事件泵 ----------
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function handleTransferFinished(report: TransferReport) {
+  const rec = S().transfers.find((t) => t.id === report.transfer_id);
+  const copied = report.items.filter((item) => typeof item.result === "object" && "Copied" in item.result).length;
+  const failed = report.items.filter((item) => typeof item.result === "object" && "Failed" in item.result).length;
+  const skipped = report.items.length - copied - failed;
+  const outcomeLabel =
+    report.outcome === "Completed" ? `完成 ${copied} 项` : report.outcome === "Cancelled" ? "已取消" : report.outcome === "Disconnected" ? "设备断开，已中止" : `失败 ${failed} 项`;
+  const extra = skipped > 0 ? `，跳过 ${skipped} 项` : "";
+  const summary = `${outcomeLabel}${extra}`;
+  set({ transfers: S().transfers.filter((t) => t.id !== report.transfer_id) });
+  showToast(rec ? `${rec.label}：${summary}` : `传输：${summary}`);
+  scheduleReloadDevicePanes();
+  void refreshStorages();
+}
+
+function handleEvent(ev: Event) {
+  if ("DevicesChanged" in ev) {
+    const devices = ev.DevicesChanged.devices;
+    const cur = S().device;
+    set({ devices });
+    if (!cur && devices.length > 0) void connectDevice(devices[0]);
+    if (cur && !devices.some((d) => sameKey(d.key, cur.key))) {
+      set({ sessionState: "disconnected", sessionReason: "设备已拔出" });
+    }
+  } else if ("SessionChanged" in ev) {
+    const state = ev.SessionChanged.state;
+    if (state === "Ready") {
+      set({ sessionState: "ready", sessionReason: "" });
+      void refreshStorages();
+      scheduleReloadDevicePanes();
+    } else if (typeof state === "object" && "Disconnected" in state) {
+      set({ sessionState: "disconnected", sessionReason: state.Disconnected.reason });
+    } else {
+      set({ sessionState: "connecting" });
+    }
+  } else if ("StoragesChanged" in ev) {
+    void refreshStorages();
+  } else if ("DirectoryChanged" in ev) {
+    scheduleReloadDevicePanes();
+  } else if ("TransferProgress" in ev) {
+    const p = ev.TransferProgress;
+    set({ transfers: S().transfers.map((t) => (t.id === p.transfer_id ? { ...t, progress: p } : t)) });
+  } else if ("ConflictRaised" in ev) {
+    const c = ev.ConflictRaised;
+    set({ conflict: { request_id: c.request_id, item: c.item, existing_name: c.existing_name, applyAll: false } });
+  } else if ("ConflictResolved" in ev) {
+    const c = S().conflict;
+    if (c && c.request_id === ev.ConflictResolved.request_id) set({ conflict: null });
+  } else if ("TransferFinished" in ev) {
+    handleTransferFinished(ev.TransferFinished);
+  }
+}
+
+let pumpStarted = false;
+
+async function startEventPump() {
+  if (pumpStarted) return;
+  pumpStarted = true;
+  for (;;) {
+    let ev: Event | null = null;
+    try {
+      ev = await api.nextEvent();
+    } catch {
+      await wait(500);
+      continue;
+    }
+    if (ev === null) {
+      await wait(250);
+      continue;
+    }
+    handleEvent(ev);
+  }
+}
+
+export async function init() {
+  void startEventPump();
+  let home: HomeDir[] = [];
+  try {
+    home = await api.homeDirs();
+  } catch {
+    home = [];
+  }
+  set({ hostDirs: home });
+  if (home.length > 0) {
+    await openHostPane(0, home[0].path, home[0].name);
+  }
+  let devices: DeviceInfo[] = [];
+  try {
+    devices = await api.devices();
+  } catch {
+    devices = [];
+  }
+  set({ devices });
+  if (devices.length > 0) {
+    await connectDevice(devices[0]);
+  }
+  // 首次布局完成后把键盘焦点交给根视图，方向键与快捷键立即可用
+  setTimeout(focusRoot, 60);
+}
+
+export function refreshDevices() {
+  void api
+    .rescan()
+    .then((devices) => {
+      set({ devices });
+      const cur = S().device;
+      if (!cur && devices.length > 0) void connectDevice(devices[0]);
+    })
+    .catch((e) => showToast(errorText(e)));
+}
+
+export async function reconnect() {
+  const device = S().device ?? S().devices[0];
+  if (!device) {
+    refreshDevices();
+    return;
+  }
+  await connectDevice(device);
+}
+
+export { MAX_NAME_UNITS };

@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>驴马 lvma · macOS App 图标三方向对比板</title>
+<style>
+  :root {
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --bg: #111216;
+    --card: #1b1d22;
+    --border: #2c2f37;
+    --text: #eceef2;
+    --text-2: #9ba2b0;
+    --text-3: #6c7382;
+    --accent: #38bdf8;
+    --wall: radial-gradient(120% 90% at 20% 10%, #243044 0%, #151821 55%, #0e1015 100%);
+    --dock-bg: rgba(34, 37, 44, 0.72);
+    --dock-border: rgba(255, 255, 255, 0.14);
+  }
+  body[data-wall="light"] {
+    --bg: #e7eaef;
+    --card: #ffffff;
+    --border: #d7dbe2;
+    --text: #18181b;
+    --text-2: #52525b;
+    --text-3: #71717a;
+    --accent: #0284c7;
+    --wall: radial-gradient(120% 90% at 20% 10%, #dbeafe 0%, #e5e7eb 55%, #d6dce5 100%);
+    --dock-bg: rgba(255, 255, 255, 0.68);
+    --dock-border: rgba(0, 0, 0, 0.12);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    padding: 28px 24px 60px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  .wrap { width: 1040px; max-width: 100%; display: flex; flex-direction: column; gap: 22px; }
+
+  .header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .header h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 4px; }
+  .header p { font-size: 13px; color: var(--text-2); }
+
+  .wall-toggle {
+    display: inline-flex;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 3px;
+  }
+  .wall-toggle button {
+    font: inherit;
+    font-size: 12px;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    padding: 5px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .wall-toggle button.active { background: var(--accent); color: #08121a; font-weight: 600; }
+  body[data-wall="light"] .wall-toggle button.active { color: #ffffff; }
+
+  /* 3 Direction Cards */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .hero-stage {
+    height: 248px;
+    background: var(--wall);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+  }
+
+  /* Cropped macOS Squircle Mask (removes generator backdrop margin cleanly) */
+  .squircle {
+    border-radius: 22.5%;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 14px 32px -8px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255,255,255,0.12);
+    flex: none;
+  }
+  .squircle img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transform: scale(1.66);
+  }
+  .squircle.sz-hero { width: 172px; height: 172px; }
+  .squircle.sz-64 { width: 64px; height: 64px; box-shadow: 0 8px 18px -4px rgba(0,0,0,0.45); }
+  .squircle.sz-32 { width: 32px; height: 32px; box-shadow: 0 4px 10px -2px rgba(0,0,0,0.40); }
+  .squircle.sz-16 { width: 16px; height: 16px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.35); }
+
+  .card-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+  .card-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .card-title strong { font-size: 15px; font-weight: 600; }
+  .card-title span { font-size: 11px; color: var(--accent); font-weight: 500; }
+  .card-desc { font-size: 12.5px; line-height: 1.55; color: var(--text-2); }
+
+  .sizes-row {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .sz-item { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 10.5px; color: var(--text-3); }
+
+  /* macOS Dock Simulation */
+  .dock-section {
+    background: var(--wall);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 22px 24px 26px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .dock-caption {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  .dock {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 14px;
+    padding: 10px 18px 12px;
+    border-radius: 20px;
+    background: var(--dock-bg);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--dock-border);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.42);
+  }
+  .dock-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    transition: transform 140ms ease;
+    cursor: pointer;
+  }
+  .dock-slot:hover { transform: translateY(-6px) scale(1.08); }
+  .dock-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--text-2); }
+  .dock-div { width: 1px; height: 48px; background: var(--dock-border); margin: 0 4px 8px; }
+
+  /* Minimal native macOS neighbor icons for realistic context */
+  .mac-tile {
+    width: 58px;
+    height: 58px;
+    border-radius: 22.5%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 600;
+    box-shadow: 0 6px 14px -3px rgba(0,0,0,0.42);
+  }
+  .tile-finder { background: linear-gradient(180deg, #5ec3ff 0%, #1d7df2 100%); color: #fff; }
+  .tile-term { background: linear-gradient(180deg, #2b2e35 0%, #16181c 100%); color: #e5e7eb; border: 1px solid rgba(255,255,255,0.14); font-family: var(--mono); font-size: 15px; }
+  .tile-notes { background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 28%, #ffffff 28%, #f3f4f6 100%); color: #78350f; }
+
+  .dock-label { font-size: 10.5px; color: var(--text-2); }
+</style>
+</head>
+<body data-wall="dark">
+<div class="wrap">
+  <div class="header">
+    <div>
+      <h1>驴马（lvma）· macOS App 图标三方向</h1>
+      <p>与 Split Graphite 界面语言对齐（深石墨金属、冰蓝点缀、原生克制），包含 172px / 64px / 32px / 16px 多尺寸实测</p>
+    </div>
+    <div class="wall-toggle" id="wall-toggle">
+      <button class="active" data-w="dark">深色桌面</button>
+      <button data-w="light">浅色桌面</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- Direction A -->
+    <div class="card">
+      <div class="hero-stage">
+        <div class="squircle sz-hero"><img src="icon-dir-a-mule-emblem.jpg" alt="方向 A：机械驮兽徽章"></div>
+      </div>
+      <div class="card-body">
+        <div class="card-title">
+          <strong>方向 A · 机械驮兽徽章</strong>
+          <span>品牌辨识度最高</span>
+        </div>
+        <p class="card-desc">深石墨阳极金属底 + 拉丝钛金几何骡马侧影，颈环嵌入冰蓝 ⇄ 传输徽标。一眼记住「驴马」，在深/浅色桌面都锋利有辨识度。</p>
+        <div class="sizes-row">
+          <div class="sz-item"><div class="squircle sz-64"><img src="icon-dir-a-mule-emblem.jpg" alt=""></div><span class="mono">64px Dock</span></div>
+          <div class="sz-item"><div class="squircle sz-32"><img src="icon-dir-a-mule-emblem.jpg" alt=""></div><span class="mono">32px</span></div>
+          <div class="sz-item"><div class="squircle sz-16"><img src="icon-dir-a-mule-emblem.jpg" alt=""></div><span class="mono">16px</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Direction B -->
+    <div class="card">
+      <div class="hero-stage">
+        <div class="squircle sz-hero"><img src="icon-dir-b-dual-hardware.jpg" alt="方向 B：双轨精密仪器"></div>
+      </div>
+      <div class="card-body">
+        <div class="card-title">
+          <strong>方向 B · 双轨精密仪器</strong>
+          <span>最贴合 TC 双栏</span>
+        </div>
+        <p class="card-desc">零动物意象，纯硬件工业美学：双槽石墨铝块呼应 TC 左右双栏，居中钛金滑块配冰蓝双向箭头，右上角一粒翠绿就绪指示灯。</p>
+        <div class="sizes-row">
+          <div class="sz-item"><div class="squircle sz-64"><img src="icon-dir-b-dual-hardware.jpg" alt=""></div><span class="mono">64px Dock</span></div>
+          <div class="sz-item"><div class="squircle sz-32"><img src="icon-dir-b-dual-hardware.jpg" alt=""></div><span class="mono">32px</span></div>
+          <div class="sz-item"><div class="squircle sz-16"><img src="icon-dir-b-dual-hardware.jpg" alt=""></div><span class="mono">16px</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Direction C -->
+    <div class="card">
+      <div class="hero-stage">
+        <div class="squircle sz-hero"><img src="icon-dir-c-tactile-pack.jpg" alt="方向 C：温润器物与驮书"></div>
+      </div>
+      <div class="card-body">
+        <div class="card-title">
+          <strong>方向 C · 温润器物与驮书</strong>
+          <span>Apple 设计奖器物感</span>
+        </div>
+        <p class="card-desc">缎面浅钛银底 + 极简深灰立体小毛驴背负整齐书页，用一抹冰蓝束带点题「专做电子书与文件搬运」，亲切且不落俗套。</p>
+        <div class="sizes-row">
+          <div class="sz-item"><div class="squircle sz-64"><img src="icon-dir-c-tactile-pack.jpg" alt=""></div><span class="mono">64px Dock</span></div>
+          <div class="sz-item"><div class="squircle sz-32"><img src="icon-dir-c-tactile-pack.jpg" alt=""></div><span class="mono">32px</span></div>
+          <div class="sz-item"><div class="squircle sz-16"><img src="icon-dir-c-tactile-pack.jpg" alt=""></div><span class="mono">16px</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live macOS Dock Context -->
+  <div class="dock-section">
+    <div class="dock-caption">
+      <strong>macOS Dock 实景对照（鼠标悬停可看放大效果）</strong>
+      <span>观察三个候选放在系统图标旁边的体量感与辨识度</span>
+    </div>
+    <div class="dock">
+      <div class="dock-slot"><div class="mac-tile tile-finder">Finder</div><div class="dock-dot"></div></div>
+      <div class="dock-slot"><div class="mac-tile tile-term">&gt;_</div><div class="dock-dot"></div></div>
+      <div class="dock-div"></div>
+      <div class="dock-slot">
+        <div class="squircle" style="width:58px;height:58px"><img src="icon-dir-a-mule-emblem.jpg" alt="A"></div>
+        <span class="dock-label">方向 A</span>
+      </div>
+      <div class="dock-slot">
+        <div class="squircle" style="width:58px;height:58px"><img src="icon-dir-b-dual-hardware.jpg" alt="B"></div>
+        <span class="dock-label">方向 B</span>
+      </div>
+      <div class="dock-slot">
+        <div class="squircle" style="width:58px;height:58px"><img src="icon-dir-c-tactile-pack.jpg" alt="C"></div>
+        <span class="dock-label">方向 C</span>
+      </div>
+      <div class="dock-div"></div>
+      <div class="dock-slot"><div class="mac-tile tile-notes">Notes</div><div class="dock-dot" style="opacity:0"></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById("wall-toggle").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-w]");
+  if (!b) return;
+  document.querySelectorAll("#wall-toggle button").forEach(x => x.classList.remove("active"));
+  b.classList.add("active");
+  document.body.dataset.wall = b.dataset.w;
+});
+</script>
+</body>
+</html>

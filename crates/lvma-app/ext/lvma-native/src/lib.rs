@@ -104,18 +104,41 @@ fn register_virtual_device() {
     let _ = register_virtual_device(&config);
 }
 
-fn key(location_id: u64, serial: Option<String>) -> DeviceKey {
-    DeviceKey {
-        location_id,
+/// JavaScript 的 number 只精确到 53 位；USB 位置号是 u64，交给界面时转成字符串。
+fn key(location_id: &str, serial: Option<String>) -> Result<DeviceKey, String> {
+    let parsed = location_id
+        .parse::<u64>()
+        .map_err(|_| format!("设备位置号不合法：{location_id}"))?;
+    Ok(DeviceKey {
+        location_id: parsed,
         serial,
+    })
+}
+
+fn widen_ids(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            if let Some(u) = map.get("location_id").and_then(serde_json::Value::as_u64) {
+                map.insert(
+                    "location_id".to_string(),
+                    serde_json::Value::String(u.to_string()),
+                );
+            }
+            for child in map.values_mut() {
+                widen_ids(child);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                widen_ids(item);
+            }
+        }
+        _ => {}
     }
 }
 
 fn object(storage_id: u32, handle: u32) -> ObjectRef {
-    ObjectRef {
-        storage_id,
-        handle,
-    }
+    ObjectRef { storage_id, handle }
 }
 
 fn objects(json: &str) -> Result<Vec<ObjectRef>, String> {
@@ -152,7 +175,9 @@ fn transfer_options(policy_text: &str) -> Result<TransferOptions, String> {
 }
 
 fn json<T: serde::Serialize>(value: &T) -> Result<String, String> {
-    serde_json::to_string(value).map_err(|e| e.to_string())
+    let mut value = serde_json::to_value(value).map_err(|e| e.to_string())?;
+    widen_ids(&mut value);
+    serde_json::to_string(&value).map_err(|e| e.to_string())
 }
 
 fn failure(error: Failure) -> String {
@@ -172,27 +197,37 @@ impl Lvma {
     }
 
     /// 连接设备，返回会话信息（含存储列表）。
-    pub async fn connect(location_id: u64, serial: Option<String>) -> Result<String, String> {
-        json(&engine().connect(key(location_id, serial)).await.map_err(failure)?)
+    pub async fn connect(location_id: String, serial: Option<String>) -> Result<String, String> {
+        json(
+            &engine()
+                .connect(key(&location_id, serial)?)
+                .await
+                .map_err(failure)?,
+        )
     }
 
     /// 断开设备。
-    pub async fn disconnect(location_id: u64, serial: Option<String>) -> Result<String, String> {
+    pub async fn disconnect(location_id: String, serial: Option<String>) -> Result<String, String> {
         engine()
-            .disconnect(key(location_id, serial))
+            .disconnect(key(&location_id, serial)?)
             .await
             .map_err(failure)?;
         Ok("null".to_string())
     }
 
     /// 刷新存储列表与容量。
-    pub async fn storages(location_id: u64, serial: Option<String>) -> Result<String, String> {
-        json(&engine().storages(key(location_id, serial)).await.map_err(failure)?)
+    pub async fn storages(location_id: String, serial: Option<String>) -> Result<String, String> {
+        json(
+            &engine()
+                .storages(key(&location_id, serial)?)
+                .await
+                .map_err(failure)?,
+        )
     }
 
     /// 列出一个文件夹。
     pub async fn list(
-        location_id: u64,
+        location_id: String,
         serial: Option<String>,
         storage_id: u32,
         handle: u32,
@@ -202,7 +237,11 @@ impl Lvma {
         options.include_hidden = include_hidden;
         json(
             &engine()
-                .list(key(location_id, serial), object(storage_id, handle), options)
+                .list(
+                    key(&location_id, serial)?,
+                    object(storage_id, handle),
+                    options,
+                )
                 .await
                 .map_err(failure)?,
         )
@@ -210,7 +249,7 @@ impl Lvma {
 
     /// 新建文件夹，返回新文件夹的引用。
     pub async fn create_folder(
-        location_id: u64,
+        location_id: String,
         serial: Option<String>,
         storage_id: u32,
         handle: u32,
@@ -218,7 +257,7 @@ impl Lvma {
     ) -> Result<String, String> {
         json(
             &engine()
-                .create_folder(key(location_id, serial), object(storage_id, handle), name)
+                .create_folder(key(&location_id, serial)?, object(storage_id, handle), name)
                 .await
                 .map_err(failure)?,
         )
@@ -226,14 +265,18 @@ impl Lvma {
 
     /// 重命名。
     pub async fn rename(
-        location_id: u64,
+        location_id: String,
         serial: Option<String>,
         storage_id: u32,
         handle: u32,
         new_name: String,
     ) -> Result<String, String> {
         engine()
-            .rename(key(location_id, serial), object(storage_id, handle), new_name)
+            .rename(
+                key(&location_id, serial)?,
+                object(storage_id, handle),
+                new_name,
+            )
             .await
             .map_err(failure)?;
         Ok("null".to_string())
@@ -241,14 +284,14 @@ impl Lvma {
 
     /// 删除，`objects` 是 `[[storage_id, handle], ...]` 的 JSON。
     pub async fn delete(
-        location_id: u64,
+        location_id: String,
         serial: Option<String>,
         objects_json: String,
     ) -> Result<String, String> {
         let items = objects(&objects_json)?;
         json(
             &engine()
-                .delete(key(location_id, serial), items)
+                .delete(key(&location_id, serial)?, items)
                 .await
                 .map_err(failure)?,
         )
@@ -256,7 +299,7 @@ impl Lvma {
 
     /// 移动，`objects` 是 `[[storage_id, handle], ...]` 的 JSON。
     pub async fn move_objects(
-        location_id: u64,
+        location_id: String,
         serial: Option<String>,
         objects_json: String,
         dest_storage: u32,
@@ -267,7 +310,7 @@ impl Lvma {
         json(
             &engine()
                 .move_objects(
-                    key(location_id, serial),
+                    key(&location_id, serial)?,
                     items,
                     object(dest_storage, dest_handle),
                     policy(&policy_text)?,
@@ -279,7 +322,7 @@ impl Lvma {
 
     /// 复制，`objects` 是 `[[storage_id, handle], ...]` 的 JSON。
     pub async fn copy_objects(
-        location_id: u64,
+        location_id: String,
         serial: Option<String>,
         objects_json: String,
         dest_storage: u32,
@@ -290,7 +333,7 @@ impl Lvma {
         json(
             &engine()
                 .copy_objects(
-                    key(location_id, serial),
+                    key(&location_id, serial)?,
                     items,
                     object(dest_storage, dest_handle),
                     policy(&policy_text)?,
@@ -302,17 +345,18 @@ impl Lvma {
 
     /// 上传本机文件/文件夹到设备目录，`local_paths` 是路径数组的 JSON；返回传输编号。
     pub async fn upload(
-        location_id: u64,
+        location_id: String,
         serial: Option<String>,
         local_paths_json: String,
         dest_storage: u32,
         dest_handle: u32,
         policy_text: String,
     ) -> Result<String, String> {
-        let paths: Vec<PathBuf> = serde_json::from_str(&local_paths_json).map_err(|e| e.to_string())?;
+        let paths: Vec<PathBuf> =
+            serde_json::from_str(&local_paths_json).map_err(|e| e.to_string())?;
         let id = engine()
             .upload(
-                key(location_id, serial),
+                key(&location_id, serial)?,
                 paths,
                 object(dest_storage, dest_handle),
                 transfer_options(&policy_text)?,
@@ -324,7 +368,7 @@ impl Lvma {
 
     /// 下载设备对象到本机目录，`objects` 是 `[[storage_id, handle], ...]` 的 JSON；返回传输编号。
     pub async fn download(
-        location_id: u64,
+        location_id: String,
         serial: Option<String>,
         objects_json: String,
         local_dir: String,
@@ -333,7 +377,7 @@ impl Lvma {
         let items = objects(&objects_json)?;
         let id = engine()
             .download(
-                key(location_id, serial),
+                key(&location_id, serial)?,
                 items,
                 PathBuf::from(local_dir),
                 transfer_options(&policy_text)?,
@@ -365,7 +409,10 @@ impl Lvma {
     /// 诊断快照（JSON 字符串）。
     pub async fn diagnose() -> Result<String, String> {
         let diagnostics = engine().diagnose().await.map_err(failure)?;
-        Ok(diagnostics.to_json())
+        let mut value: serde_json::Value =
+            serde_json::from_str(&diagnostics.to_json()).map_err(|e| e.to_string())?;
+        widen_ids(&mut value);
+        serde_json::to_string(&value).map_err(|e| e.to_string())
     }
 
     /// 等下一条引擎事件；返回事件 JSON，通道关闭时返回 `null`。
@@ -421,15 +468,19 @@ impl Lvma {
     pub async fn home_dirs() -> Result<String, String> {
         let home = std::env::var("HOME").map_err(|_| "没有 HOME 环境变量".to_string())?;
         let home = PathBuf::from(home);
-        let dirs: Vec<serde_json::Value> = [("Downloads", "Downloads"), ("Desktop", "Desktop"), ("Documents", "Documents")]
-            .iter()
-            .map(|(label, dir)| {
-                serde_json::json!({
-                    "name": label,
-                    "path": home.join(dir).to_string_lossy(),
-                })
+        let dirs: Vec<serde_json::Value> = [
+            ("Downloads", "Downloads"),
+            ("Desktop", "Desktop"),
+            ("Documents", "Documents"),
+        ]
+        .iter()
+        .map(|(label, dir)| {
+            serde_json::json!({
+                "name": label,
+                "path": home.join(dir).to_string_lossy(),
             })
-            .collect();
+        })
+        .collect();
         json(&dirs)
     }
 }
