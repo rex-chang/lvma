@@ -1,5 +1,5 @@
 // 应用状态与动作：设备、两栏、选择、操作、事件泵、对话框。
-import { signal } from "nsh";
+import { signal, Storage } from "nsh";
 import { api, errorText, parseFailure } from "./bridge";
 import { loadThemePrefs } from "./theme";
 import { loadLangPrefs, pick } from "./i18n";
@@ -533,11 +533,15 @@ export function moveCursor(delta: number, extend: boolean) {
   scrollPaneTo(index, next);
 }
 
+const SHOW_HIDDEN_KEY = "lvma.showHidden";
+const SORT_PREF_KEY = "lvma.sort";
+
 export function toggleSort(index: 0 | 1, key: SortKey) {
   focusRoot();
   const pane = S().panes[index];
-  if (pane.sortKey === key) patchPane(index, { sortAsc: !pane.sortAsc });
-  else patchPane(index, { sortKey: key, sortAsc: key === "name" });
+  const asc = pane.sortKey === key ? !pane.sortAsc : key === "name";
+  patchPane(index, pane.sortKey === key ? { sortAsc: asc } : { sortKey: key, sortAsc: asc });
+  void Storage.setItem(SORT_PREF_KEY, JSON.stringify({ key, asc })).catch(() => {});
 }
 
 export function setFilter(index: 0 | 1, value: string) {
@@ -546,7 +550,9 @@ export function setFilter(index: 0 | 1, value: string) {
 
 export function toggleHidden() {
   focusRoot();
-  set({ showHidden: !S().showHidden });
+  const next = !S().showHidden;
+  set({ showHidden: next });
+  void Storage.setItem(SHOW_HIDDEN_KEY, next ? "1" : "0").catch(() => {});
   void reloadDevicePanes();
 }
 
@@ -1034,6 +1040,7 @@ export function toggleQueue() {
 
 export function cancelAllTransfers() {
   const ids = S().transfers.map((t) => t.id);
+  if (S().conflict !== null) set({ conflict: null });
   for (const id of ids) cancelTransfer(id);
 }
 
@@ -1195,7 +1202,9 @@ function summarizeTransferReport(report: TransferReport): string {
 }
 
 function applyFinished(report: TransferReport, label: string) {
-  set({ transfers: S().transfers.filter((t) => t.id !== report.transfer_id) });
+  const patch: Partial<AppState> = { transfers: S().transfers.filter((t) => t.id !== report.transfer_id) };
+  if (report.outcome === "Cancelled" && S().conflict !== null) patch.conflict = null;
+  set(patch);
   showToast(`${label}：${summarizeTransferReport(report)}`);
   void reloadAllPanes();
   void refreshStorages();
@@ -1274,7 +1283,26 @@ async function startEventPump() {
   }
 }
 
+export async function loadViewPrefs() {
+  try {
+    const hidden = await Storage.getItem(SHOW_HIDDEN_KEY);
+    if (hidden === "1") set({ showHidden: true });
+    const rawSort = await Storage.getItem(SORT_PREF_KEY);
+    if (rawSort) {
+      const parsed = JSON.parse(rawSort) as { key?: unknown; asc?: unknown };
+      const key = parsed.key;
+      if ((key === "name" || key === "size" || key === "date") && typeof parsed.asc === "boolean") {
+        patchPane(0, { sortKey: key, sortAsc: parsed.asc });
+        patchPane(1, { sortKey: key, sortAsc: parsed.asc });
+      }
+    }
+  } catch {
+    // 读不到或值不认识就用默认（隐藏项关闭、按名称升序）
+  }
+}
+
 export async function init() {
+  await loadViewPrefs();
   void loadThemePrefs();
   void loadLangPrefs();
   void startEventPump();

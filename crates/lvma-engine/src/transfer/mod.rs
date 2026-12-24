@@ -9,6 +9,7 @@ pub(crate) mod upload;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::engine::{Core, emit};
@@ -32,6 +33,7 @@ const LOCAL_INDEX_START: u32 = 2;
 /// 冲突处理：按策略决定；策略是“先问我”时问界面，界面可以“本次全部应用”。
 pub(crate) struct ConflictGate {
     pub policy: ConflictPolicy,
+    cancel: Option<Arc<AtomicBool>>,
 }
 
 impl ConflictGate {
@@ -48,7 +50,7 @@ impl ConflictGate {
         match self.policy {
             ConflictPolicy::Ask => {
                 let (choice, apply_to_all) = core
-                    .ask_conflict(item.to_string(), existing.to_string())
+                    .ask_conflict(item.to_string(), existing.to_string(), self.cancel.clone())
                     .await;
                 if apply_to_all {
                     self.policy = choice.policy();

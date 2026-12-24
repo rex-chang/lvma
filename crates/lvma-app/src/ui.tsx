@@ -120,9 +120,9 @@ function FnButton(props: { keys: string; label: string; onPress: () => void; dan
   );
 }
 
-function TextButton(props: { label: string; color: string; onPress: () => void }) {
+function TextButton(props: { label: string; color: string; onPress: () => void; testID?: string }) {
   return (
-    <View onPress={props.onPress} style={{ paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2 }}>
+    <View testID={props.testID} onPress={props.onPress} style={{ paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2 }}>
       <Text style={{ fontSize: 11, color: props.color }}>{props.label}</Text>
     </View>
   );
@@ -466,6 +466,7 @@ function DirTabsRow(props: { index: 0 | 1 }) {
       </If>
       <View style={{ flex: 1 }} />
       <View
+        testID="hidden-toggle"
         onPress={toggleHidden}
         hoverStyle={{ backgroundColor: t().elevHover }}
         style={{
@@ -797,12 +798,12 @@ function FnBar() {
 function QueuePanel() {
   return (
     <If when={s().queueOpen && s().transfers.length > 0}>
-      <View style={{ backgroundColor: t().surfaceDim, borderTopWidth: 1, borderTopColor: t().border, paddingLeft: 12, paddingRight: 12, paddingTop: 6, paddingBottom: 6, gap: 4 }}>
+      <View testID="queue-panel" style={{ backgroundColor: t().surfaceDim, borderTopWidth: 1, borderTopColor: t().border, paddingLeft: 12, paddingRight: 12, paddingTop: 6, paddingBottom: 6, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Text style={{ fontSize: 11, color: t().text2 }}>{pick(`传输队列 · ${s().transfers.length} 项`, `Transfer queue · ${s().transfers.length} items`)}</Text>
           <View style={{ flex: 1 }} />
-          <TextButton label={pick("全部取消", "Cancel all")} color={t().danger} onPress={cancelAllTransfers} />
-          <TextButton label={pick("收起", "Collapse")} color={t().text2} onPress={toggleQueue} />
+          <TextButton testID="queue-cancel-all" label={pick("全部取消", "Cancel all")} color={t().danger} onPress={cancelAllTransfers} />
+          <TextButton testID="queue-collapse" label={pick("收起", "Collapse")} color={t().text2} onPress={toggleQueue} />
         </View>
         <Each of={s().transfers} key={(rec) => rec.id}>
           {(rec) => {
@@ -818,7 +819,7 @@ function QueuePanel() {
                 <Text style={{ width: 170, fontSize: 10.5, color: t().text3, fontFamily: MONO }}>
                   {p ? `${formatBytes(p.total_bytes)} / ${formatBytes(p.grand_total_bytes)} · ${formatBytes(p.bytes_per_second)}/s` : pick("准备中…", "Preparing…")}
                 </Text>
-                <TextButton label={pick("取消", "Cancel")} color={t().danger} onPress={() => cancelTransfer(rec().id)} />
+                <TextButton testID={`queue-cancel-${rec().id}`} label={pick("取消", "Cancel")} color={t().danger} onPress={() => cancelTransfer(rec().id)} />
               </View>
             );
           }}

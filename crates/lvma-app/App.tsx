@@ -1,13 +1,15 @@
 // 驴马（lvma）界面入口：Native Shell 窗口 + Split Graphite 根视图。阶段 2。
-import { mount } from "nsh";
+import { effect, mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { Root } from "./src/ui";
 import { init } from "./src/state";
+import { installMenu } from "./src/menu";
 
 const WINDOW_WIDTH = 1024;
 const WINDOW_HEIGHT = 640;
 
 void init();
+effect(() => installMenu());
 
 mount(() => (
   <Window

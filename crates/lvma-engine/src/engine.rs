@@ -31,6 +31,8 @@ use crate::transfer;
 const RECONNECT_INTERVAL: Duration = Duration::from_millis(500);
 /// 引擎释放时，等传输收尾的时间。
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(1);
+/// 等界面回答冲突询问时，隔多久检查一次所属传输是否已取消。
+const CONFLICT_CANCEL_POLL: Duration = Duration::from_millis(25);
 /// 等传输收尾之后，给运行时强制结束的时间。两者相加要小于 3 秒（AE12）。
 const SHUTDOWN_FORCE: Duration = Duration::from_millis(1500);
 
@@ -842,12 +844,14 @@ impl Core {
     }
 
     /// 发出冲突询问，等界面回答。返回（选择，是否本次全部应用）。
+    /// 所属传输被取消时立即按跳过收尾并撤回询问，不让传输卡在无人回答的询问上。
     pub(crate) async fn ask_conflict(
         &self,
         item: String,
         existing: String,
+        cancel: Option<Arc<AtomicBool>>,
     ) -> (ConflictChoice, bool) {
-        let (sender, receiver) = oneshot::channel();
+        let (sender, mut receiver) = oneshot::channel();
         let request_id = {
             let mut state = self.state.lock().await;
             let id = state.next_id;
@@ -863,7 +867,29 @@ impl Core {
                 existing_name: existing,
             },
         );
-        receiver.await.unwrap_or((ConflictChoice::Skip, false))
+        if cancel.is_none() {
+            return receiver.await.unwrap_or((ConflictChoice::Skip, false));
+        }
+        loop {
+            let is_cancelled = cancel
+                .as_deref()
+                .is_some_and(|flag| flag.load(Ordering::Relaxed));
+            if is_cancelled {
+                self.state.lock().await.conflicts.remove(&request_id);
+                emit(
+                    self,
+                    Event::ConflictResolved {
+                        request_id,
+                        choice: ConflictChoice::Skip,
+                    },
+                );
+                return (ConflictChoice::Skip, false);
+            }
+            match tokio::time::timeout(CONFLICT_CANCEL_POLL, &mut receiver).await {
+                Ok(result) => return result.unwrap_or((ConflictChoice::Skip, false)),
+                Err(_) => continue,
+            }
+        }
     }
 
     pub(crate) async fn resolve_conflict(

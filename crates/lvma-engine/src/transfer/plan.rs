@@ -37,12 +37,13 @@ pub(crate) async fn run_upload(
         .iter()
         .filter(|task| matches!(task, LocalTask::File { .. }))
         .count();
+    let gate = ConflictGate::with_cancel(options.conflict, cancel.clone());
     let mut run = UploadRun {
         core,
         key,
         cancel,
         options,
-        gate: ConflictGate::new(options.conflict),
+        gate,
         items: Vec::new(),
         folders: HashMap::from([(Vec::new(), destination)]),
         tracker: ProgressTracker::new(transfer_id, file_count, total_bytes),
@@ -219,6 +220,7 @@ impl UploadRun {
     }
 
     fn finish(mut self) -> TransferReport {
+        self.should_stop();
         self.tracker.maybe_emit(&self.core, true);
         finish_report(
             self.transfer_id,
@@ -254,11 +256,12 @@ pub(crate) async fn run_download(
         .iter()
         .filter(|task| matches!(task, RemoteTask::File { .. }))
         .count();
+    let gate = ConflictGate::with_cancel(options.conflict, cancel.clone());
     let mut run = DownloadRun {
         core,
         key,
         cancel,
-        gate: ConflictGate::new(options.conflict),
+        gate,
         items: Vec::new(),
         folders: HashMap::from([(Vec::new(), local_dir)]),
         tracker: ProgressTracker::new(transfer_id, file_count, total_bytes),
@@ -413,6 +416,7 @@ impl DownloadRun {
     }
 
     fn finish(mut self) -> TransferReport {
+        self.should_stop();
         self.tracker.maybe_emit(&self.core, true);
         finish_report(
             self.transfer_id,

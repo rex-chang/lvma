@@ -85,4 +85,30 @@ rm -rf "$HOST" "$DATA"
 - [x] `crates/lvma-app/nsh.json` 增加 `"icon": "../../design-demos/icons/lvma-icon-1024.png"`；`nsh check` 通过。
 - [x] `nsh package --target macos --out .nsh/out-release` 重建（含拖拽与语言切换代码），产出未签名 `.nsh/out-release/驴马.app`；`Contents/Resources/AppIcon.icns`（1,707,325 B，`CFBundleIconFile=AppIcon`）。
 - [x] 启动打包后的 `.app`（`Contents/MacOS/App`）并带 `LVMA_E2E_VIRTUAL=1` 运行：release 构建忽略调试变量（未注册虚拟设备），连上真实 BOOX（`UsbExclusiveOwner = pid …, App`），1024×640 界面与最新功能一致；截图 `e2e/stage10-release-app.png`，退出后已恢复受监督 dev 宿主。
-- [ ] 正式分发前签名（ad hoc `--sign -` 或 Developer ID）与安装位置（`/Applications`）待定。
+- [x] 安装位置：已用 `ditto` 装到 `/Applications/驴马.app`（23 MB，含 `AppIcon.icns`），`open` 启动验证并登记监督服务 `lvma-installed`。
+- [ ] 正式分发前签名（ad hoc `--sign -` 或 Developer ID）待定；当前包未签名。
+
+## 阶段 9：交互收尾——菜单、持久化、冲突/队列/快捷移动自动化（2026-12-24）
+
+- [x] 原生应用菜单：`src/menu.ts` `installMenu()`（`Menu.setApplicationMenu`），`App.tsx` 用 `effect` 随语言重建。菜单：应用（about/hide/hideOthers/showAll/quit）、文件（新建文件夹 ⌘⇧N、快速移动 ⌘K、诊断 ⌘D、关闭）、编辑（undo/redo/cut/copy/paste/selectAll）、显示（切换深浅色 ⌘⇧T、显示隐藏项 ⌘.、切换语言、单双栏、全屏）、窗口（minimize/zoom/全屏）。
+- [x] 菜单实测（System Events）：菜单栏 `Apple, 驴马, 文件, 编辑, 显示, 窗口`；点 显示→切换语言 后变 `Apple, 驴马, File, Edit, View, Window`；再点 Switch language 恢复中文。
+- [x] 显示偏好持久化：Storage `lvma.showHidden`、`lvma.sort`（`{key,asc}`）；`loadViewPrefs()` 在 `init()` 最先读回（两栏初始排序列），`toggleHidden`/`toggleSort` 写入。
+- [x] 引擎修正：传输卡在冲突询问时也能取消——`Core::ask_conflict` 接收所属传输的 cancel 标志（`ConflictGate::with_cancel`），每 25ms 轮询，发现取消即移除询问、发 `ConflictResolved(Skip)` 并按跳过收尾；`UploadRun/DownloadRun::finish` 先 `should_stop()`，结果标为 `Cancelled`。`lvma-app` 的 `cancelAllTransfers` 与 `applyFinished(Cancelled)` 清掉挂起冲突条。修复「全部取消后传输永远准备中、冲突条不消失」。
+- [x] 新增测试夹具 `e2e-conflict.txt`；`Virtual.test.tsx`（macOS 目标、虚拟设备、独立 `LVMA_E2E_DATA` + `LVMA_E2E_HOST_DIR`）：冲突覆盖（仍只 1 行、无 `(2)`）、冲突跳过（toast「跳过 1 项」）、冲突挂起时展开队列抽屉（`传输队列 · 1 项` / `全部取消`）→ 全部取消（toast「已取消，跳过 1 项」、冲突条消失）、⌘K 快速移动到 `boox / Download`、隐藏项与按大小排序写入 Storage、Storage 种子启动读回。
+- [x] 工件：`e2e/stage12-queue-panel.png`（队列抽屉 + 冲突条）。
+- 验证命令（全部在最后一次改动后跑过）：
+  ```sh
+  cd crates/lvma-app
+  export NSH_HOME=$PWD/../../.trellis/tasks/12-24-lvma-ui/.nsh-home
+  N=../../.trellis/tasks/12-24-lvma-mtp-app/spike/work/nsh/bin/nsh
+  "$N" check                                   # ✓
+  "$N" test App.test.tsx                       # 4/4
+  D=$(mktemp -d); H=$(mktemp -d)
+  printf 'A\n' > "$H/a.txt"; printf 'B\n' > "$H/b.txt"
+  LVMA_E2E_VIRTUAL=1 LVMA_E2E_DATA=$D LVMA_E2E_HOST_DIR=$H "$N" test --target macos Virtual.test.tsx   # 5/5
+  LVMA_E2E_VIRTUAL=1 LVMA_E2E_DATA=$D LVMA_E2E_HOST_DIR=$H "$N" test DragHover.test.tsx                # 1/1
+  rm -rf "$D" "$H"
+  cd ../.. && cargo fmt --check && cargo clippy -p lvma-engine --all-targets && cargo test -p lvma-engine --test e2e   # ✓
+  ```
+- release 重打包并覆盖 `/Applications/驴马.app`，启动后 `UsbExclusiveOwner = pid …, App`，真实 BOOX 已连接；菜单可用。
+- 仍未做：真机写入验收、外部 Finder 拖入悬停、分发签名、旧阶段复选框与 PRD 验收归档。

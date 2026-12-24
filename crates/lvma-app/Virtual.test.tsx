@@ -4,6 +4,7 @@ import { expect, open, test } from "nsh/test";
 const WINDOW = { width: 1024, height: 640, platform: "macos" as const };
 const SHOT_DIR = "../../.trellis/tasks/12-24-lvma-ui/e2e/";
 const SAMPLE_URL = new URL("./e2e-drop-sample.txt", import.meta.url);
+const CONFLICT_URL = new URL("./e2e-conflict.txt", import.meta.url);
 const BOOK = "《复盘高手》.pdf";
 const BOOK_2 = "《复盘高手》 (2).pdf";
 const BOOK_MOVE = "《科学的广告》.pdf";
@@ -187,4 +188,124 @@ test("窗口内拖拽：另一栏、文件夹行、目录 Tab、同栏、Finder 
   } catch (e) {
     console.log("dragAndHold 不支持：", String(e).slice(0, 80));
   }
+});
+
+test("虚拟设备：冲突覆盖/跳过与队列抽屉全部取消", async () => {
+  const app = await open("./App.tsx", WINDOW);
+  await app.waitFor("Mac 本地");
+  await settle(600);
+  if (!app.texts("id:device-capsule").join("").includes("Leaf3")) {
+    console.log("冲突/队列测试跳过：当前不是虚拟设备（未设 LVMA_E2E_VIRTUAL=1）");
+    return;
+  }
+  await app.waitFor("boox");
+  await settle();
+
+  // 1) 首次上传 → 根目录出现
+  await app.dropFiles("id:root", [CONFLICT_URL.href]);
+  expect(await waitUntil(() => app.texts("id:pane-1").join("").includes("e2e-conflict.txt"), 5000)).toBe(true);
+  expect(await app.texts("id:pane-1").join("")).not.toContain("e2e-conflict (2).txt");
+  await waitUntil(() => app.texts("id:toast").join("").trim() === "", 6000);
+
+  // 2) 再上传 → 冲突 → 覆盖：仍只有一行，不出现 (2)
+  await app.dropFiles("id:root", [CONFLICT_URL.href]);
+  await app.waitFor("id:conflict-overwrite", { timeout: 4000 });
+  await app.press("id:conflict-overwrite");
+  expect(await waitUntil(() => app.texts("id:toast").join("").includes("完成 1 项"), 5000)).toBe(true);
+  const afterOverwrite = app.texts("id:pane-1").join("");
+  console.log("conflict overwrite", JSON.stringify({ toast: app.texts("id:toast").join("") }));
+  expect(afterOverwrite).toContain("e2e-conflict.txt");
+  expect(afterOverwrite).not.toContain("e2e-conflict (2).txt");
+  await waitUntil(() => app.texts("id:toast").join("").trim() === "", 6000);
+
+  // 3) 第三次上传 → 冲突 → 跳过：计数 0，出现“跳过 1 项”
+  await app.dropFiles("id:root", [CONFLICT_URL.href]);
+  await app.waitFor("id:conflict-skip", { timeout: 4000 });
+  await app.press("id:conflict-skip");
+  expect(await waitUntil(() => app.texts("id:toast").join("").includes("跳过 1 项"), 5000)).toBe(true);
+  console.log("conflict skip", JSON.stringify({ toast: app.texts("id:toast").join("") }));
+  expect(app.texts("id:pane-1").join("")).toContain("e2e-conflict.txt");
+  await waitUntil(() => app.texts("id:toast").join("").trim() === "", 6000);
+
+  // 4) 第四次上传挂起在冲突上 → 传输条出现 → 队列抽屉展开显示 1 项 → 全部取消
+  await app.dropFiles("id:root", [CONFLICT_URL.href]);
+  await app.waitFor("id:conflict-overwrite", { timeout: 4000 });
+  await app.waitFor("id:queue-toggle", { timeout: 4000 });
+  await app.press("id:queue-toggle");
+  await app.waitFor("id:queue-panel", { timeout: 2000 });
+  const queueText = app.texts("id:queue-panel").join(" ");
+  console.log("queue panel", JSON.stringify({ queueText }));
+  expect(queueText).toContain("传输队列");
+  expect(queueText).toContain("全部取消");
+  await app.screenshot(`${SHOT_DIR}stage12-queue-panel.png`).catch(() => null);
+  await app.press("id:queue-cancel-all");
+  const cancelled = await waitUntil(() => app.texts("id:toast").join("").includes("已取消"), 5000);
+  await settle(800);
+  const afterText = app.texts("id:root").join("|");
+  console.log("queue cancelled", JSON.stringify({ cancelled, toast: app.texts("id:toast").join(""), hasConflict: afterText.includes("保留两者"), tail: afterText.slice(-260) }));
+  expect(cancelled).toBe(true);
+  // 取消后冲突条也应消失
+  expect(afterText).not.toContain("保留两者");
+});
+
+test("虚拟设备：快捷移动（⌘K）与显示偏好持久化", async () => {
+  const app = await open("./App.tsx", WINDOW);
+  await app.waitFor("Mac 本地");
+  await settle(600);
+  if (!app.texts("id:device-capsule").join("").includes("Leaf3")) {
+    console.log("快捷移动/偏好测试跳过：当前不是虚拟设备");
+    return;
+  }
+  await app.waitFor("boox");
+  await settle();
+
+  // 1) 切换隐藏项与按大小排序 → 写入 Storage，表头带 ▼
+  await app.press("id:hidden-toggle >> nth=0");
+  await settle(300);
+  expect(app.storage()["lvma.showHidden"]).toBe("1");
+  expect(app.texts("id:pane-1").join("")).toContain("隐藏项已显示");
+  await app.press("id:sort-1-size");
+  await settle(300);
+  console.log("prefs", JSON.stringify({ showHidden: app.storage()["lvma.showHidden"], sort: app.storage()["lvma.sort"] }));
+  expect(app.storage()["lvma.sort"]).toBe('{"key":"size","asc":false}');
+  expect(app.texts("id:pane-1").join("")).toContain("大小 ▼");
+
+  // 2) 上传样本到根目录，选中后 ⌘K 过滤 Download 回车移动
+  await app.dropFiles("id:root", [SAMPLE_URL.href]);
+  expect(await waitUntil(() => app.texts("id:pane-1").join("").includes("e2e-drop-sample.txt"), 5000)).toBe(true);
+  await settle(300);
+  await app.press("id:pane-1 >> text:e2e-drop-sample.txt >> nth=0");
+  await settle(200);
+  await app.keyboard.press("Meta+k");
+  await app.waitFor("id:dialog-input", { timeout: 3000 });
+  const dialogTexts = app.texts("id:root").join("");
+  expect(dialogTexts).toContain("↑↓ 选择");
+  await app.type("id:dialog-input", "Download");
+  await settle(300);
+  expect(app.texts("id:root").join("")).toContain("boox / Download");
+  await app.keyboard.press("Enter");
+  expect(await waitUntil(() => app.texts("id:toast").join("").includes("移动：完成 1 项"), 5000)).toBe(true);
+  expect(await waitUntil(() => !app.texts("id:pane-1").join("").includes("e2e-drop-sample.txt"), 4000)).toBe(true);
+  // 打开 Download 目录 Tab，样本已在其中
+  await app.press("text:Download >> nth=0");
+  expect(await waitUntil(() => app.texts("id:pane-1").join("").includes("e2e-drop-sample.txt"), 4000)).toBe(true);
+});
+
+test("虚拟设备：启动时读回显示偏好（Storage 种子）", async () => {
+  const app = await open("./App.tsx", {
+    ...WINDOW,
+    storage: { "lvma.showHidden": "1", "lvma.sort": '{"key":"size","asc":false}' },
+  });
+  await app.waitFor("Mac 本地");
+  await settle(600);
+  if (!app.texts("id:device-capsule").join("").includes("Leaf3")) {
+    console.log("偏好读回测试跳过：当前不是虚拟设备");
+    return;
+  }
+  await app.waitFor("boox");
+  await settle();
+  const texts = app.texts("id:pane-1").join("");
+  console.log("prefs restore", JSON.stringify({ texts: texts.slice(0, 120) }));
+  expect(app.texts("id:root").join("")).toContain("隐藏项已显示");
+  expect(texts).toContain("大小 ▼");
 });
