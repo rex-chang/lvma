@@ -28,8 +28,10 @@ test("Split Graphite 浏览界面挂载", async () => {
     expect(texts).toContain("修改日期");
   } else {
     // 没插设备时给出“等待 MTP 设备插入”面板
-    expect(texts).toContain("等待 MTP 设备插入");
-    expect(texts).toContain("重新检测");
+    const waiting = texts.includes("等待 MTP 设备插入");
+    const occupied = texts.includes("设备被别的程序占用");
+    expect(waiting || occupied).toBe(true);
+    expect(texts).toContain(waiting ? "重新检测" : "重试连接");
   }
 });
 
@@ -107,4 +109,16 @@ test("真实设备：键盘选择、进入、返回", async () => {
   expect(enteredNested).toBe(true);
   expect(backAtTab).toBe(true);
   expect(filterAfterEsc).toBe("");
+});
+
+test("语言切换：中文 ↔ English", async () => {
+  const app = await open("./App.tsx", WINDOW);
+  await app.waitFor("TC 双栏");
+  await app.press("id:lang-toggle");
+  await app.waitFor("TC Dual");
+  const texts = app.texts().join("\n");
+  expect(texts).toContain("New folder");
+  expect(texts).toContain("Diagnose");
+  await app.press("id:lang-toggle");
+  await app.waitFor("TC 双栏");
 });

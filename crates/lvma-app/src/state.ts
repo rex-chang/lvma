@@ -2,6 +2,7 @@
 import { signal } from "nsh";
 import { api, errorText, parseFailure } from "./bridge";
 import { loadThemePrefs } from "./theme";
+import { loadLangPrefs, pick } from "./i18n";
 import { baseName, failureText, formatDeviceTime, formatHostTime, storageLabel } from "./format";
 import type {
   CopyReport,
@@ -204,10 +205,10 @@ export function activeFolderLabel(): string {
 }
 
 export function volumeLabel(volumeId: string): string {
-  if (volumeId === "host") return "Mac 本地";
+  if (volumeId === "host") return pick("Mac 本地", "Mac");
   const id = Number(volumeId.slice(2));
   const storage = S().storages.find((s) => s.id === id);
-  return storage ? storageLabel(storage.description, false) : "存储";
+  return storage ? storageLabel(storage.description, false) : pick("存储", "Storage");
 }
 
 export function visibleItems(pane: PaneState, showHidden: boolean): Item[] {
@@ -299,7 +300,7 @@ async function loadPane(index: 0 | 1) {
     let text = failure ? failureText(failure) : errorText(e);
     if (pane.kind === "host" && /Operation not permitted|Permission denied|errno 1\b/i.test(text)) {
       const path = currentPath(pane);
-      text = `没有权限读取「${baseName(path) || path}」。在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里允许驴马后重试，或切到别的本机目录。`;
+      text = pick(`没有权限读取「${baseName(path) || path}」。在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里允许驴马后重试，或切到别的本机目录。`, `Cannot read "${baseName(path) || path}" (permission denied). Allow lvma in System Settings › Privacy & Security › Full Disk Access, or pick another folder.`);
     }
     patchPane(index, { items: [], loading: false, error: text });
   }
@@ -339,7 +340,7 @@ async function openDeviceVolume(index: 0 | 1, storageId: number) {
     storageId,
     dirTabs: [],
     activeTab: -1,
-    stack: [{ name: storage ? storageLabel(storage.description, false) : "存储", handle: 0 }],
+    stack: [{ name: storage ? storageLabel(storage.description, false) : pick("存储", "Storage"), handle: 0 }],
     selected: [],
     cursor: 0,
     filter: "",
@@ -351,7 +352,7 @@ async function openDeviceVolume(index: 0 | 1, storageId: number) {
     const root = await api.list(key, storageId, 0, true);
     if (S().panes[index].volumeId !== volumeId) return;
     const folders = root
-      .filter((e) => e.is_folder)
+      .filter((e) => e.is_folder && !e.name.startsWith("."))
       .sort((a, b) => a.name.localeCompare(b.name, "zh-CN", { numeric: true }))
       .slice(0, MAX_DIR_TABS);
     const tabs: DirTab[] = folders.map((f) => ({ label: f.name, handle: f.object.handle }));
@@ -622,9 +623,9 @@ function summarizeReport(items: { name: string; outcome: string }[]): string {
   const moved = items.filter((i) => i.outcome !== "Skipped" && !i.outcome.startsWith("Failed")).length;
   const skipped = items.filter((i) => i.outcome === "Skipped").length;
   const failed = items.length - moved - skipped;
-  const parts = [`完成 ${moved} 项`];
-  if (skipped > 0) parts.push(`跳过 ${skipped} 项`);
-  if (failed > 0) parts.push(`失败 ${failed} 项`);
+  const parts = [pick(`完成 ${moved} 项`, `${moved} done`)];
+  if (skipped > 0) parts.push(pick(`跳过 ${skipped} 项`, `${skipped} skipped`));
+  if (failed > 0) parts.push(pick(`失败 ${failed} 项`, `${failed} failed`));
   return parts.join("，");
 }
 
@@ -640,12 +641,12 @@ function outcomeKind(outcome: unknown): { kind: "ok" | "skip" | "fail"; text: st
 
 function summarizeCopy(report: CopyReport): string {
   const flat = report.items.map((item) => ({ name: item.name, outcome: outcomeKind(item.outcome).text }));
-  return `复制：${summarizeReport(flat)}`;
+  return pick(`复制：${summarizeReport(flat)}`, `Copy: ${summarizeReport(flat)}`);
 }
 
 function summarizeMove(report: MoveReport): string {
   const flat = report.items.map((item) => ({ name: item.name, outcome: outcomeKind(item.outcome).text }));
-  return `移动：${summarizeReport(flat)}`;
+  return pick(`移动：${summarizeReport(flat)}`, `Move: ${summarizeReport(flat)}`);
 }
 
 function registerTransfer(id: number, label: string) {
@@ -662,11 +663,11 @@ export async function copyToOther() {
   const dst = s.panes[to];
   const items = selectedItems();
   if (items.length === 0) {
-    showToast("先选中要复制的条目");
+    showToast(pick("先选中要复制的条目", "Select items to copy first"));
     return;
   }
   if (s.layout === "single") {
-    showToast("双栏下才能复制到对面（⌘\\ 切换）");
+    showToast(pick("双栏下才能复制到对面（⌘\\ 切换）", "Copy across needs dual pane (⌘\\ toggles)"));
     return;
   }
   const key = deviceKey();
@@ -675,12 +676,12 @@ export async function copyToOther() {
       if (!key) return;
       const paths = items.map((i) => i.hostPath ?? "");
       const id = await api.upload(key, paths, currentObject(dst), "ask");
-      registerTransfer(id, `上传 ${items.length} 项到 ${volumeLabel(dst.volumeId)}`);
+      registerTransfer(id, pick(`上传 ${items.length} 项到 ${volumeLabel(dst.volumeId)}`, `Upload ${items.length} items to ${volumeLabel(dst.volumeId)}`));
     } else if (src.kind === "device" && dst.kind === "host") {
       if (!key) return;
       const objects = items.map((i) => i.object!);
       const id = await api.download(key, objects, currentPath(dst), "ask");
-      registerTransfer(id, `下载 ${items.length} 项到 ${baseName(currentPath(dst)) || "本机"}`);
+      registerTransfer(id, pick(`下载 ${items.length} 项到 ${baseName(currentPath(dst)) || pick("本机", "Mac")}`, `Download ${items.length} items to ${baseName(currentPath(dst)) || "Mac"}`));
     } else if (src.kind === "device" && dst.kind === "device") {
       if (!key) return;
       const objects = items.map((i) => i.object!);
@@ -688,7 +689,7 @@ export async function copyToOther() {
       showToast(summarizeCopy(report));
       scheduleReloadDevicePanes();
     } else {
-      showToast("本机栏之间请用 Finder 复制");
+      showToast(pick("本机栏之间请用 Finder 复制", "Use Finder to copy between Mac folders"));
     }
   } catch (e) {
     showToast(errorText(e));
@@ -704,19 +705,19 @@ export async function moveToOther() {
   const dst = s.panes[to];
   const items = selectedItems();
   if (items.length === 0) {
-    showToast("先选中要移动的条目");
+    showToast(pick("先选中要移动的条目", "Select items to move first"));
     return;
   }
   if (s.layout === "single") {
-    showToast("双栏下才能移动到对面（⌘\\ 切换）");
+    showToast(pick("双栏下才能移动到对面（⌘\\ 切换）", "Move across needs dual pane (⌘\\ toggles)"));
     return;
   }
   if (src.kind === "host") {
-    showToast("本机文件到设备是复制（上传）；移动只在设备内进行");
+    showToast(pick("本机文件到设备是复制（上传）；移动只在设备内进行", "Mac to device is a copy (upload); move works inside the device only"));
     return;
   }
   if (dst.kind !== "device") {
-    showToast("移动到本机请先用 ⌘C 下载，再在设备上删除");
+    showToast(pick("移动到本机请先用 ⌘C 下载，再在设备上删除", "To move to Mac, download with ⌘C first, then delete on the device"));
     return;
   }
   const key = deviceKey();
@@ -762,14 +763,14 @@ export function openNewFolder() {
   const s = S();
   const pane = s.panes[s.activePane];
   if (pane.kind !== "device") {
-    showToast("本机栏请用 Finder 新建文件夹");
+    showToast(pick("本机栏请用 Finder 新建文件夹", "Create folders on Mac in Finder"));
     return;
   }
   if (!deviceKey()) {
-    showToast("设备未连接");
+    showToast(pick("设备未连接", "Device not connected"));
     return;
   }
-  set({ dialog: { kind: "new-folder", value: "新建文件夹" } });
+  set({ dialog: { kind: "new-folder", value: pick("新建文件夹", "New folder") } });
 }
 
 export async function confirmNewFolder() {
@@ -784,7 +785,7 @@ export async function confirmNewFolder() {
   if (!key || pane.kind !== "device") return;
   try {
     await api.createFolder(key, currentObject(pane), name);
-    showToast(`已新建文件夹 ${name}`);
+    showToast(pick(`已新建文件夹 ${name}`, `Created folder ${name}`));
     scheduleReloadDevicePanes();
   } catch (e) {
     const failure = parseFailure(e);
@@ -796,12 +797,12 @@ export function openRename() {
   const s = S();
   const pane = s.panes[s.activePane];
   if (pane.kind !== "device") {
-    showToast("本机栏请在 Finder 里重命名");
+    showToast(pick("本机栏请在 Finder 里重命名", "Rename Mac items in Finder"));
     return;
   }
   const items = selectedItems();
   if (items.length !== 1) {
-    showToast("重命名要正好选中一项");
+    showToast(pick("重命名要正好选中一项", "Select exactly one item to rename"));
     return;
   }
   const item = items[0];
@@ -819,7 +820,7 @@ export async function confirmRename() {
   if (!key) return;
   try {
     await api.rename(key, dialog.object, name);
-    showToast(`已重命名为 ${name}`);
+    showToast(pick(`已重命名为 ${name}`, `Renamed to ${name}`));
     scheduleReloadDevicePanes();
   } catch (e) {
     const failure = parseFailure(e);
@@ -831,12 +832,12 @@ export function openDelete() {
   const s = S();
   const pane = s.panes[s.activePane];
   if (pane.kind !== "device") {
-    showToast("本机栏请在 Finder 里删除");
+    showToast(pick("本机栏请在 Finder 里删除", "Delete Mac items in Finder"));
     return;
   }
   const items = selectedItems();
   if (items.length === 0) {
-    showToast("先选中要删除的条目");
+    showToast(pick("先选中要删除的条目", "Select items to delete first"));
     return;
   }
   set({ dialog: { kind: "delete", items } });
@@ -851,8 +852,8 @@ export async function confirmDelete() {
   if (!key) return;
   try {
     const report = await api.remove(key, dialog.items.map((i) => i.object!));
-    const failed = report.failure ? `；失败：${failureText(report.failure)}` : "";
-    showToast(`已删除 ${report.deleted.length} 项${failed}`);
+    const failed = report.failure ? pick(`；失败：${failureText(report.failure)}`, `; failed: ${failureText(report.failure)}`) : "";
+    showToast(pick(`已删除 ${report.deleted.length} 项${failed}`, `Deleted ${report.deleted.length} items${failed}`));
     scheduleReloadDevicePanes();
   } catch (e) {
     showToast(errorText(e));
@@ -863,11 +864,11 @@ export async function openQuickMove() {
   const s = S();
   const pane = s.panes[s.activePane];
   if (pane.kind !== "device") {
-    showToast("快速移动只在设备内进行");
+    showToast(pick("快速移动只在设备内进行", "Quick move works inside the device only"));
     return;
   }
   if (selectedItems().length === 0) {
-    showToast("先选中要移动的条目");
+    showToast(pick("先选中要移动的条目", "Select items to move first"));
     return;
   }
   if (!deviceKey()) return;
@@ -875,7 +876,7 @@ export async function openQuickMove() {
   const targets: QuickTarget[] = [];
   for (const storage of S().storages) {
     const label = storageLabel(storage.description, false);
-    targets.push({ label: `${label} / 根目录`, storageId: storage.id, handle: 0 });
+    targets.push({ label: pick(`${label} / 根目录`, `${label} / Root`), storageId: storage.id, handle: 0 });
     try {
       const root = await api.list(deviceKey()!, storage.id, 0, false);
       for (const entry of root.filter((e) => e.is_folder)) {
@@ -951,7 +952,7 @@ export async function openDiagnose() {
   } catch (e) {
     const dialog = S().dialog;
     if (dialog && dialog.kind === "diagnose") {
-      set({ dialog: { ...dialog, json: `诊断失败：${errorText(e)}`, loading: false } });
+      set({ dialog: { ...dialog, json: pick(`诊断失败：${errorText(e)}`, `Diagnose failed: ${errorText(e)}`), loading: false } });
     }
   }
 }
@@ -965,7 +966,7 @@ export async function exportDiagnostics() {
     const current = S().dialog;
     if (current && current.kind === "diagnose") {
       set({ dialog: { ...current, savedPath: path } });
-      showToast(`诊断已保存到 ${path}`);
+      showToast(pick(`诊断已保存到 ${path}`, `Diagnostics saved to ${path}`));
     }
   } catch (e) {
     showToast(errorText(e));
@@ -991,12 +992,12 @@ export async function dropLocalFiles(uris: string[]) {
   const s = S();
   const pane = s.panes[s.activePane];
   if (pane.kind !== "device") {
-    showToast("请先点一下设备栏，再往窗口里拖文件");
+    showToast(pick("请先点一下设备栏，再往窗口里拖文件", "Click the device pane first, then drop files into the window"));
     return;
   }
   const key = deviceKey();
   if (!key || s.sessionState !== "ready") {
-    showToast("设备未连接");
+    showToast(pick("设备未连接", "Device not connected"));
     return;
   }
   const paths: string[] = [];
@@ -1010,12 +1011,12 @@ export async function dropLocalFiles(uris: string[]) {
     }
   }
   if (paths.length === 0) {
-    showToast("只支持拖入本机文件");
+    showToast(pick("只支持拖入本机文件", "Only local files can be dropped"));
     return;
   }
   try {
     const id = await api.upload(key, paths, currentObject(pane), "ask");
-    registerTransfer(id, `拖入 ${paths.length} 项到 ${volumeLabel(pane.volumeId)}`);
+    registerTransfer(id, pick(`拖入 ${paths.length} 项到 ${volumeLabel(pane.volumeId)}`, `Upload ${paths.length} dropped items to ${volumeLabel(pane.volumeId)}`));
   } catch (e) {
     showToast(errorText(e));
   }
@@ -1046,11 +1047,11 @@ function handleTransferFinished(report: TransferReport) {
   const failed = report.items.filter((item) => typeof item.result === "object" && "Failed" in item.result).length;
   const skipped = report.items.length - copied - failed;
   const outcomeLabel =
-    report.outcome === "Completed" ? `完成 ${copied} 项` : report.outcome === "Cancelled" ? "已取消" : report.outcome === "Disconnected" ? "设备断开，已中止" : `失败 ${failed} 项`;
-  const extra = skipped > 0 ? `，跳过 ${skipped} 项` : "";
+    report.outcome === "Completed" ? pick(`完成 ${copied} 项`, `${copied} done`) : report.outcome === "Cancelled" ? pick("已取消", "Cancelled") : report.outcome === "Disconnected" ? pick("设备断开，已中止", "Device disconnected, aborted") : pick(`失败 ${failed} 项`, `${failed} failed`);
+  const extra = skipped > 0 ? pick(`，跳过 ${skipped} 项`, `, ${skipped} skipped`) : "";
   const summary = `${outcomeLabel}${extra}`;
   set({ transfers: S().transfers.filter((t) => t.id !== report.transfer_id) });
-  showToast(rec ? `${rec.label}：${summary}` : `传输：${summary}`);
+  showToast(rec ? `${rec.label}：${summary}` : pick(`传输：${summary}`, `Transfer: ${summary}`));
   scheduleReloadDevicePanes();
   void refreshStorages();
 }
@@ -1062,7 +1063,7 @@ function handleEvent(ev: Event) {
     set({ devices });
     if (!cur && devices.length > 0) void connectDevice(devices[0]);
     if (cur && !devices.some((d) => sameKey(d.key, cur.key))) {
-      set({ sessionState: "disconnected", sessionReason: "设备已拔出" });
+      set({ sessionState: "disconnected", sessionReason: pick("设备已拔出", "Device unplugged") });
     }
   } else if ("SessionChanged" in ev) {
     const state = ev.SessionChanged.state;
@@ -1121,6 +1122,7 @@ async function startEventPump() {
 
 export async function init() {
   void loadThemePrefs();
+  void loadLangPrefs();
   void startEventPump();
   let home: HomeDir[] = [];
   try {

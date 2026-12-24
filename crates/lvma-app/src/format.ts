@@ -1,5 +1,6 @@
 // 格式化：字节、日期、类型、图标、截断与失败文案。
 import type { DeviceTimestamp, Failure, FailureKind } from "./types";
+import { pick } from "./i18n";
 import type { Theme } from "./theme";
 
 export type Kind = "folder" | "pdf" | "epub" | "mobi" | "image" | "other";
@@ -56,7 +57,7 @@ export function clipText(text: string, maxUnits: number): string {
 }
 
 export function storageLabel(description: string, full: boolean): string {
-  if (description === "内部共享存储空间") return full ? description : "内置";
+  if (description === "内部共享存储空间") return full ? pick("内部共享存储空间", "Internal storage") : pick("内置", "Internal");
   if (description.length <= 6) return description;
   return full ? description : `${description.slice(0, 6)}…`;
 }
@@ -90,32 +91,33 @@ export function baseName(path: string): string {
 export function failureText(f: Failure): string {
   const kind: FailureKind = f.kind;
   if (typeof kind === "object" && "OccupiedByApp" in kind) {
-    return `设备正被 ${kind.OccupiedByApp.holder || "别的程序"} 占用，请退出后再试。`;
+    const holder = kind.OccupiedByApp.holder && kind.OccupiedByApp.holder !== "未知" ? kind.OccupiedByApp.holder : "";
+    return pick(`设备正被 ${holder || "别的程序"} 占用，请退出后再试。`, `Device is held by ${holder || "another program"}; quit it and try again.`);
   }
   switch (kind) {
     case "DeviceAbsent":
-      return "设备不在了，请检查数据线或重新插入。";
+      return pick("设备不在了，请检查数据线或重新插入。", "Device not found. Check the cable or plug it in again.");
     case "DaemonHoldsDevice":
-      return "系统的照相机守护进程占着设备。先退出「照片」等应用，或结束 ptpcamerad 后重试连接；驴马不会替你停用系统进程。";
+      return pick("系统的照相机守护进程占着设备。先退出「照片」等应用，或结束 ptpcamerad 后重试连接；驴马不会替你停用系统进程。", "The system camera daemon holds the device. Quit apps like Photos, or end ptpcamerad, then retry; lvma never disables system processes.");
     case "NotFileTransferMode":
-      return "设备连着，但没在提供文件传输。请在设备下拉通知栏点 USB 选项，选择「文件传输」。";
+      return pick("设备连着，但没在提供文件传输。请在设备下拉通知栏点 USB 选项，选择「文件传输」。", "The device is connected but not offering file transfer. Open the USB notification and choose \"File transfer\".");
     case "StorageFull":
-      return "设备存储空间不够了。";
+      return pick("设备存储空间不够了。", "Not enough space on the device.");
     case "DeviceRefused":
-      return "设备拒绝了这个操作。";
+      return pick("设备拒绝了这个操作。", "The device refused this operation.");
     case "Cancelled":
-      return "已取消。";
+      return pick("已取消。", "Cancelled.");
     case "Disconnected":
-      return "会话断开了，请在设备重新连接后重试。";
+      return pick("会话断开了，请在设备重新连接后重试。", "The session disconnected. Try again after the device reconnects.");
     case "TimedOut":
-      return "设备迟迟没有响应。";
+      return pick("设备迟迟没有响应。", "The device is not responding.");
     case "LocalIo":
-      return "读写本机文件失败。";
+      return pick("读写本机文件失败。", "Failed to read or write a local file.");
     case "NameConflict":
-      return "目标已有同名条目。";
+      return pick("目标已有同名条目。", "An item with the same name already exists.");
     case "InvalidName":
-      return "名字不合法：不能为空、不能含路径分隔符、不能超过 254 个字符。";
+      return pick("名字不合法：不能为空、不能含路径分隔符、不能超过 254 个字符。", "Invalid name: must be non-empty, contain no path separator, and be at most 254 characters.");
     default:
-      return f.detail || "引擎内部出错。";
+      return f.detail || pick("引擎内部出错。", "Internal engine error.");
   }
 }

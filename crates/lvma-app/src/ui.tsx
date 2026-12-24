@@ -3,6 +3,7 @@
 // 所以这里一律用 t()/s() 访问器在 JSX 里取当前主题和状态。
 import { Clipboard, Image, List, Scroll, Text, View, keymap, type InputStyle, type KeyEvent } from "nsh";
 import { Input } from "nsh/base";
+import { pick, toggleLang } from "./i18n";
 import type { JSX } from "nsh/jsx-runtime";
 import {
   S,
@@ -126,9 +127,9 @@ function TextButton(props: { label: string; color: string; onPress: () => void }
 function deviceCapsule(): string {
   const st = s();
   const device = st.device;
-  if (!device) return st.sessionState === "connecting" ? "正在连接…" : "未连接设备";
+  if (!device) return st.sessionState === "connecting" ? pick("正在连接…", "Connecting…") : pick("未连接设备", "No device");
   const serial = device.key.serial ? ` · ${device.key.serial.slice(-8)}` : "";
-  return `${device.model ?? "MTP 设备"}${serial}`;
+  return pick(`${device.model ?? pick("MTP 设备", "MTP device")}${serial}`, `${device.model ?? "MTP device"}${serial}`);
 }
 
 function TopBar() {
@@ -150,13 +151,13 @@ function TopBar() {
         alignItems: "center",
         paddingLeft: 12,
         paddingRight: 12,
-        gap: 8,
+        gap: 6,
         backgroundColor: t().chrome,
         borderBottomWidth: 1,
         borderBottomColor: t().border,
       }}
     >
-      <Text style={{ fontSize: 12, fontWeight: 600, color: t().text }}>驴马</Text>
+      <Text style={{ fontSize: 12, fontWeight: 600, color: t().text }}>{pick("驴马", "lvma")}</Text>
       <View
         testID="device-capsule"
         onPress={refreshDevices}
@@ -172,6 +173,8 @@ function TopBar() {
           flexDirection: "row",
           alignItems: "center",
           gap: 6,
+          minWidth: 0,
+          flexShrink: 1,
         }}
       >
         <View
@@ -184,7 +187,7 @@ function TopBar() {
           }}
         />
         <Text style={{ fontSize: 11.5, color: s().device ? t().text : t().text2 }}>
-          {clipText(deviceCapsule(), 18)}
+          {clipText(deviceCapsule(), 16)}
         </Text>
       </View>
       <View
@@ -212,7 +215,7 @@ function TopBar() {
             backgroundColor: s().layout === "single" ? t().accentSoft : "transparent",
           }}
         >
-          <Text style={{ fontSize: 11.5, color: s().layout === "single" ? t().accent : t().text2 }}>单栏</Text>
+          <Text style={{ fontSize: 11.5, color: s().layout === "single" ? t().accent : t().text2 }}>{pick("单栏", "Single")}</Text>
         </View>
         <View
           testID="layout-dual"
@@ -227,12 +230,12 @@ function TopBar() {
             backgroundColor: s().layout === "dual" ? t().accentSoft : "transparent",
           }}
         >
-          <Text style={{ fontSize: 11.5, color: s().layout === "dual" ? t().accent : t().text2 }}>TC 双栏</Text>
+          <Text style={{ fontSize: 11.5, color: s().layout === "dual" ? t().accent : t().text2 }}>{pick("TC 双栏", "TC Dual")}</Text>
         </View>
       </View>
-      <ToolButton label="快速移动" hint="⌘K" onPress={() => void openQuickMove()} />
-      <ToolButton label="新建文件夹" hint="⌘⇧N" onPress={openNewFolder} />
-      <ToolButton label="删除" hint="⌘⌫" onPress={openDelete} danger />
+      <ToolButton label={pick("快速移动", "Go to…")} hint="⌘K" onPress={() => void openQuickMove()} />
+      <ToolButton label={pick("新建文件夹", "New folder")} hint="⌘⇧N" onPress={openNewFolder} />
+      <ToolButton label={pick("删除", "Delete")} hint="⌘⌫" onPress={openDelete} danger />
       <View style={{ flex: 1 }} />
       <View
         testID="theme-toggle"
@@ -240,7 +243,15 @@ function TopBar() {
         hoverStyle={{ backgroundColor: t().elevHover }}
         style={{ height: 25, paddingLeft: 8, paddingRight: 8, borderRadius: 5, justifyContent: "center" }}
       >
-        <Text style={{ fontSize: 11.5, color: t().text2 }}>{t().mode === "dark" ? "深色" : "浅色"}</Text>
+        <Text style={{ fontSize: 11.5, color: t().text2 }}>{t().mode === "dark" ? pick("深色", "Dark") : pick("浅色", "Light")}</Text>
+      </View>
+      <View
+        testID="lang-toggle"
+        onPress={toggleLang}
+        hoverStyle={{ backgroundColor: t().elevHover }}
+        style={{ height: 24, paddingLeft: 8, paddingRight: 8, borderRadius: 5, alignItems: "center", justifyContent: "center" }}
+      >
+        <Text style={{ fontSize: 11.5, color: t().text2 }}>{pick("中文", "EN")}</Text>
       </View>
       <Each of={ACCENTS}>
         {(name) => (
@@ -275,7 +286,7 @@ function TopBar() {
             focusRoot();
           }
         }}
-        placeholder="筛选活动栏 ⌘F"
+        placeholder={pick("筛选活动栏 ⌘F", "Filter pane ⌘F")}
         style={{
           width: 124,
           height: 24,
@@ -289,7 +300,7 @@ function TopBar() {
           paddingRight: 7,
         }}
       />
-      <ToolButton testID="diagnose" label="诊断" hint="⌘D" onPress={() => void openDiagnose()} />
+      <ToolButton testID="diagnose" label={pick("诊断", "Diagnose")} hint="⌘D" onPress={() => void openDiagnose()} />
     </View>
   );
 }
@@ -325,7 +336,7 @@ function VolumeTab(props: { index: 0 | 1; volumeId: string; label: string; free?
       </Text>
       <If when={props.free !== undefined && props.total !== undefined}>
         <Text style={{ fontSize: 10.5, color: t().text3, fontFamily: MONO }}>
-          {`余 ${formatBytes(props.free ?? 0)}`}
+          {pick(`余 ${formatBytes(props.free ?? 0)}`, `${formatBytes(props.free ?? 0)} free`)}
         </Text>
       </If>
       <If when={props.total !== undefined && props.total > 0}>
@@ -360,7 +371,7 @@ function VolumeTabs(props: { index: 0 | 1 }) {
         borderBottomColor: t().border,
       }}
     >
-      <VolumeTab index={props.index} volumeId="host" label="Mac 本地" />
+      <VolumeTab index={props.index} volumeId="host" label={pick("Mac 本地", "Mac")} />
       <Each of={s().storages}>
         {(storage) => (
           <VolumeTab
@@ -374,7 +385,7 @@ function VolumeTabs(props: { index: 0 | 1 }) {
       </Each>
       <View style={{ flex: 1 }} />
       <Text style={{ alignSelf: "center", paddingRight: 10, fontSize: 10.5, color: t().text3 }}>
-        {`${s().storages.length} 个存储`}
+        {pick(`${s().storages.length} 个存储`, `${s().storages.length} storages`)}
       </Text>
     </View>
   );
@@ -448,7 +459,7 @@ function DirTabsRow(props: { index: 0 | 1 }) {
         }}
       >
         <Text style={{ fontSize: 10.5, color: s().showHidden ? t().accent : t().text3 }}>
-          {s().showHidden ? "隐藏项已显示" : "隐藏项"}
+          {s().showHidden ? pick("隐藏项已显示", "Hidden shown") : pick("隐藏项", "Hidden")}
         </Text>
         <Text style={{ fontSize: 9.5, color: t().text3, fontFamily: MONO }}>⌘.</Text>
       </View>
@@ -479,13 +490,13 @@ function ColumnHeader(props: { index: 0 | 1 }) {
       }}
     >
       <View testID={`sort-${props.index}-name`} onPress={() => toggleSort(props.index, "name")} style={{ flex: 1 }}>
-        <Text style={{ fontSize: 11, color: color("name") }}>{label("name", "名称")}</Text>
+        <Text style={{ fontSize: 11, color: color("name") }}>{label("name", pick("名称", "Name"))}</Text>
       </View>
       <View testID={`sort-${props.index}-size`} onPress={() => toggleSort(props.index, "size")} style={{ width: 84 }}>
-        <Text style={{ fontSize: 11, textAlign: "right", color: color("size") }}>{label("size", "大小")}</Text>
+        <Text style={{ fontSize: 11, textAlign: "right", color: color("size") }}>{label("size", pick("大小", "Size"))}</Text>
       </View>
       <View testID={`sort-${props.index}-date`} onPress={() => toggleSort(props.index, "date")} style={{ width: 88 }}>
-        <Text style={{ fontSize: 11, textAlign: "right", color: color("date") }}>{label("date", "修改日期")}</Text>
+        <Text style={{ fontSize: 11, textAlign: "right", color: color("date") }}>{label("date", pick("修改日期", "Modified"))}</Text>
       </View>
     </View>
   );
@@ -593,9 +604,9 @@ function paneIsEmpty(index: 0 | 1): boolean {
 
 function emptyText(index: 0 | 1): string {
   const pane = s().panes[index];
-  if (pane.loading) return "读取中…";
-  if (pane.filter.trim() !== "") return "没有匹配的条目";
-  return "空文件夹";
+  if (pane.loading) return pick("读取中…", "Loading…");
+  if (pane.filter.trim() !== "") return pick("没有匹配的条目", "No matches");
+  return pick("空文件夹", "Empty folder");
 }
 
 // ---------- 中缝动作桥 ----------
@@ -661,13 +672,13 @@ function FnBar() {
         borderTopColor: t().border,
       }}
     >
-      <FnButton testID="fn-copy" keys="⌘C" label="复制到对面" onPress={() => void copyToOther()} />
-      <FnButton testID="fn-move" keys="⌘⌥V" label="移动到对面" onPress={() => void moveToOther()} />
-      <FnButton testID="fn-newfolder" keys="⌘⇧N" label="新建文件夹" onPress={openNewFolder} />
-      <FnButton testID="fn-delete" keys="⌘⌫" label="删除" onPress={openDelete} danger />
+      <FnButton testID="fn-copy" keys="⌘C" label={pick("复制到对面", "Copy across")} onPress={() => void copyToOther()} />
+      <FnButton testID="fn-move" keys="⌘⌥V" label={pick("移动到对面", "Move across")} onPress={() => void moveToOther()} />
+      <FnButton testID="fn-newfolder" keys="⌘⇧N" label={pick("新建文件夹", "New folder")} onPress={openNewFolder} />
+      <FnButton testID="fn-delete" keys="⌘⌫" label={pick("删除", "Delete")} onPress={openDelete} danger />
       <View style={{ flex: 1 }} />
       <Text style={{ fontSize: 10.5, color: t().text3 }}>
-        Tab 切焦点栏 · 两栏顶部都可独立切换 Mac / 内置 / boox 与目录 Tab
+        {pick("Tab 切焦点栏 · 两栏顶部都可独立切换 Mac / 内置 / boox 与目录 Tab", "Tab switches pane · each pane switches Mac / Internal / storages and folder tabs independently")}
       </Text>
     </View>
   );
@@ -678,10 +689,10 @@ function QueuePanel() {
     <If when={s().queueOpen && s().transfers.length > 0}>
       <View style={{ backgroundColor: t().surfaceDim, borderTopWidth: 1, borderTopColor: t().border, paddingLeft: 12, paddingRight: 12, paddingTop: 6, paddingBottom: 6, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text style={{ fontSize: 11, color: t().text2 }}>{`传输队列 · ${s().transfers.length} 项`}</Text>
+          <Text style={{ fontSize: 11, color: t().text2 }}>{pick(`传输队列 · ${s().transfers.length} 项`, `Transfer queue · ${s().transfers.length} items`)}</Text>
           <View style={{ flex: 1 }} />
-          <TextButton label="全部取消" color={t().danger} onPress={cancelAllTransfers} />
-          <TextButton label="收起" color={t().text2} onPress={toggleQueue} />
+          <TextButton label={pick("全部取消", "Cancel all")} color={t().danger} onPress={cancelAllTransfers} />
+          <TextButton label={pick("收起", "Collapse")} color={t().text2} onPress={toggleQueue} />
         </View>
         <Each of={s().transfers} key={(rec) => rec.id}>
           {(rec) => {
@@ -695,9 +706,9 @@ function QueuePanel() {
                   <View style={{ width: `${Math.round(ratio * 100)}%`, height: 4, borderRadius: 2, backgroundColor: t().accent }} />
                 </View>
                 <Text style={{ width: 170, fontSize: 10.5, color: t().text3, fontFamily: MONO }}>
-                  {p ? `${formatBytes(p.total_bytes)} / ${formatBytes(p.grand_total_bytes)} · ${formatBytes(p.bytes_per_second)}/s` : "准备中…"}
+                  {p ? `${formatBytes(p.total_bytes)} / ${formatBytes(p.grand_total_bytes)} · ${formatBytes(p.bytes_per_second)}/s` : pick("准备中…", "Preparing…")}
                 </Text>
-                <TextButton label="取消" color={t().danger} onPress={() => cancelTransfer(rec().id)} />
+                <TextButton label={pick("取消", "Cancel")} color={t().danger} onPress={() => cancelTransfer(rec().id)} />
               </View>
             );
           }}
@@ -754,9 +765,9 @@ function ConflictStrip() {
         }}
       >
         <Text style={{ flex: 1, fontSize: 12, color: t().warnText }}>{conflictMessage()}</Text>
-        <ConflictButton testID="conflict-keep-both" label="保留两者" primary onPress={() => answerConflict("keep_both")} />
-        <ConflictButton testID="conflict-overwrite" label="覆盖" onPress={() => answerConflict("overwrite")} />
-        <ConflictButton testID="conflict-skip" label="跳过" onPress={() => answerConflict("skip")} />
+        <ConflictButton testID="conflict-keep-both" label={pick("保留两者", "Keep both")} primary onPress={() => answerConflict("keep_both")} />
+        <ConflictButton testID="conflict-overwrite" label={pick("覆盖", "Overwrite")} onPress={() => answerConflict("overwrite")} />
+        <ConflictButton testID="conflict-skip" label={pick("跳过", "Skip")} onPress={() => answerConflict("skip")} />
         <View
           onPress={() => setConflictApplyAll(!(s().conflict?.applyAll ?? false))}
           style={{ height: 22, flexDirection: "row", alignItems: "center", gap: 5 }}
@@ -777,7 +788,7 @@ function ConflictStrip() {
               <Text style={{ fontSize: 9, color: t().accentFg }}>✓</Text>
             </If>
           </View>
-          <Text style={{ fontSize: 11, color: t().warnText }}>本次都这样</Text>
+          <Text style={{ fontSize: 11, color: t().warnText }}>{pick("本次都这样", "Apply to all")}</Text>
         </View>
       </View>
     </If>
@@ -787,7 +798,7 @@ function ConflictStrip() {
 function conflictMessage(): string {
   const conflict = s().conflict;
   if (!conflict) return "";
-  return `同名冲突：${clipText(conflict.item, 24)} 在目标目录已存在（${clipText(conflict.existing_name, 12)}）`;
+  return pick(`同名冲突：${clipText(conflict.item, 24)} 在目标目录已存在（${clipText(conflict.existing_name, 12)}）`, `Conflict: ${clipText(conflict.item, 24)} already exists in destination (${clipText(conflict.existing_name, 12)})`);
 }
 
 function TransferStrip() {
@@ -806,9 +817,9 @@ function TransferStrip() {
           borderTopColor: t().border,
         }}
       >
-        <Text style={{ fontSize: 11, color: t().text2 }}>{`传输 ${s().transfers.length}`}</Text>
+        <Text style={{ fontSize: 11, color: t().text2 }}>{pick(`传输 ${s().transfers.length}`, `Transfers ${s().transfers.length}`)}</Text>
         <View testID="queue-toggle" onPress={toggleQueue} hoverStyle={{ backgroundColor: t().elevHover }} style={{ paddingLeft: 4, paddingRight: 4, borderRadius: 4 }}>
-          <Text style={{ fontSize: 11, color: t().accent }}>{s().queueOpen ? "队列 ▴" : "队列 ▾"}</Text>
+          <Text style={{ fontSize: 11, color: t().accent }}>{s().queueOpen ? pick("队列 ▴", "Queue ▴") : pick("队列 ▾", "Queue ▾")}</Text>
         </View>
         <Text style={{ fontSize: 11.5, color: t().text }}>{transferName()}</Text>
         <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: t().border, overflow: "hidden" }}>
@@ -822,7 +833,7 @@ function TransferStrip() {
           />
         </View>
         <Text style={{ fontSize: 11, color: t().text2, fontFamily: MONO }}>{transferMeta()}</Text>
-        <TextButton label="取消" color={t().danger} onPress={() => cancelTransfer(latestTransferId())} />
+        <TextButton label={pick("取消", "Cancel")} color={t().danger} onPress={() => cancelTransfer(latestTransferId())} />
       </View>
     </If>
   );
@@ -875,11 +886,11 @@ function StatusBar() {
       </Text>
       <If when={selectedCount() > 0}>
         <Text testID="selection-info" style={{ fontSize: 10.5, color: t().text2, paddingRight: 12 }}>
-          {`已选 ${selectedCount()} 项`}
+          {pick(`已选 ${selectedCount()} 项`, `${selectedCount()} selected`)}
         </Text>
       </If>
       <Text testID="status-right" style={{ fontSize: 10.5, color: t().text3, fontFamily: MONO }}>
-        ⌘\ 单/双栏 · Tab 切栏 · ⌘C 复制 · ⌘⌥V 移动 · ⌘K 速移
+        {pick("⌘\\ 单/双栏 · Tab 切栏 · ⌘C 复制 · ⌘⌥V 移动 · ⌘K 速移", "⌘\\ single/dual · Tab pane · ⌘C copy · ⌘⌥V move · ⌘K quick move")}
       </Text>
     </View>
   );
@@ -887,12 +898,12 @@ function StatusBar() {
 
 function statusLeftText(): string {
   const st = s();
-  if (st.sessionState === "disconnected") return `已断开：${clipText(st.sessionReason || "设备已拔出", 44)}`;
-  if (!st.device) return "等待 MTP 设备";
+  if (st.sessionState === "disconnected") return pick(`已断开：${clipText(st.sessionReason || pick("设备已拔出", "Device unplugged"), 44)}`, `Disconnected: ${clipText(st.sessionReason || "Device unplugged", 44)}`);
+  if (!st.device) return pick("等待 MTP 设备", "Waiting for MTP device");
   const caps = st.storages
-    .map((item) => `${storageLabel(item.description, false)} 余 ${formatBytes(item.free_bytes)} / ${formatBytes(item.total_bytes)}`)
+    .map((item) => pick(`${storageLabel(item.description, false)} 余 ${formatBytes(item.free_bytes)} / ${formatBytes(item.total_bytes)}`, `${storageLabel(item.description, false)} ${formatBytes(item.free_bytes)} free / ${formatBytes(item.total_bytes)}`))
     .join(" · ");
-  return `${st.device.model ?? "MTP 设备"}${caps ? ` · ${caps}` : ""}`;
+  return `${st.device.model ?? pick("MTP 设备", "MTP device")}${caps ? ` · ${caps}` : ""}`;
 }
 
 function selectedCount(): number {
@@ -969,48 +980,48 @@ function connectPanel(): { title: string; text: string; action: string; onAction
   const retry = () => void reconnect();
   if (kind && typeof kind === "object" && "OccupiedByApp" in kind) {
     const holder = kind.OccupiedByApp.holder;
-    const who = holder && holder !== "未知" ? holder : "另一个程序";
+    const who = holder && holder !== "未知" ? holder : pick("另一个程序", "another program");
     return {
-      title: "设备被别的程序占用",
-      text: `${who} 正在使用这台设备的 MTP 接口。退出它以后点「重试连接」，正在进行的传输不会自动继续。`,
-      action: "重试连接",
+      title: pick("设备被别的程序占用", "Device in use by another app"),
+      text: pick(`${who} 正在使用这台设备的 MTP 接口。退出它以后点「重试连接」，正在进行的传输不会自动继续。`, `${who} is using this device's MTP interface. Quit it and click "Retry connection"; transfers in progress will not resume automatically.`),
+      action: pick("重试连接", "Retry connection"),
       onAction: retry,
-      secondary: "导出诊断",
+      secondary: pick("导出诊断", "Export diagnostics"),
     };
   }
   if (kind === "DaemonHoldsDevice") {
     return {
-      title: "系统守护进程占着设备",
-      text: "macOS 的照相机守护进程 ptpcamerad 独占了这台设备的 MTP 接口。先退出「照片」等应用，或结束 ptpcamerad 后再点「重试连接」；驴马不会替你停用或修改系统进程。",
-      action: "重试连接",
+      title: pick("系统守护进程占着设备", "System daemon holds the device"),
+      text: pick("macOS 的照相机守护进程 ptpcamerad 独占了这台设备的 MTP 接口。先退出「照片」等应用，或结束 ptpcamerad 后再点「重试连接」；驴马不会替你停用或修改系统进程。", "macOS's camera daemon ptpcamerad holds this device's MTP interface. Quit apps like Photos, or end ptpcamerad, then click \"Retry connection\"; lvma never disables or modifies system processes."),
+      action: pick("重试连接", "Retry connection"),
       onAction: retry,
-      secondary: "导出诊断",
+      secondary: pick("导出诊断", "Export diagnostics"),
     };
   }
   if (kind === "NotFileTransferMode") {
     return {
-      title: "设备没在文件传输模式",
-      text: "设备连着，但只提供充电或调试连接。请在设备下拉通知栏点 USB 选项，选择「文件传输」后点下面的按钮。",
-      action: "我已切换，重新检测",
+      title: pick("设备没在文件传输模式", "Device is not in file transfer mode"),
+      text: pick("设备连着，但只提供充电或调试连接。请在设备下拉通知栏点 USB 选项，选择「文件传输」后点下面的按钮。", "The device is connected but only offers charging or debugging. Open the USB notification on the device, choose \"File transfer\", then click below."),
+      action: pick("我已切换，重新检测", "I switched it, recheck"),
       onAction: retry,
-      secondary: "导出诊断",
+      secondary: pick("导出诊断", "Export diagnostics"),
     };
   }
   if (kind === "DeviceAbsent") {
     return {
-      title: "设备不在了",
-      text: "没找到这台设备。检查数据线或重新插入；插上后会自动重连。",
-      action: "重新检测",
+      title: pick("设备不在了", "Device not found"),
+      text: pick("没找到这台设备。检查数据线或重新插入；插上后会自动重连。", "Device not found. Check the cable or plug it in again; it reconnects automatically."),
+      action: pick("重新检测", "Rescan"),
       onAction: refreshDevices,
-      secondary: "导出诊断",
+      secondary: pick("导出诊断", "Export diagnostics"),
     };
   }
   return {
-    title: "连接中断",
-    text: `${st.sessionReason || failureTextOrEmpty(failure) || "设备断开了"}。设备重新插上后会自动重连；也可以在设备上确认「文件传输」已打开后点「重试连接」。`,
-    action: "重试连接",
+    title: pick("连接中断", "Connection lost"),
+    text: pick(`${st.sessionReason || failureTextOrEmpty(failure) || pick("设备断开了", "Device disconnected")}。设备重新插上后会自动重连；也可以在设备上确认「文件传输」已打开后点「重试连接」。`, `${st.sessionReason || failureTextOrEmpty(failure) || "Device disconnected"}. It reconnects automatically when plugged back in; or make sure "File transfer" is enabled on the device, then click "Retry connection".`),
+    action: pick("重试连接", "Retry connection"),
     onAction: retry,
-    secondary: "导出诊断",
+    secondary: pick("导出诊断", "Export diagnostics"),
   };
 }
 
@@ -1033,14 +1044,14 @@ function ContentArea() {
       </If>
       <If when={s().sessionState !== "disconnected" && s().device === null}>
         <StatePanel
-          title="等待 MTP 设备插入"
-          text="用 USB 线连接手机或阅读器，并在设备下拉通知栏选择「文件传输」。驴马只动你要传的文件，不改系统设置。"
-          action="重新检测"
+          title={pick("等待 MTP 设备插入", "Waiting for an MTP device")}
+          text={pick("用 USB 线连接手机或阅读器，并在设备下拉通知栏选择「文件传输」。驴马只动你要传的文件，不改系统设置。", "Connect a phone or e-reader over USB and choose \"File transfer\" in its notification. lvma only touches the files you transfer and never changes system settings.")}
+          action={pick("重新检测", "Rescan")}
           onAction={refreshDevices}
         />
       </If>
       <If when={s().sessionState === "connecting"}>
-        <StatePanel title="正在连接…" text="正在打开设备并读取存储列表。" />
+        <StatePanel title={pick("正在连接…", "Connecting…")} text={pick("正在打开设备并读取存储列表。", "Opening the device and reading its storages.")} />
       </If>
       <If when={s().sessionState === "ready" && s().layout === "dual"}>
         <View style={{ flex: 1, flexDirection: "row", minHeight: 0 }}>
@@ -1120,8 +1131,8 @@ function InputDialog(props: { title: string; value: string; onConfirm: () => voi
         style={inputStyle()}
       />
       <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
-        <GhostButton testID="dialog-cancel" label="取消" onPress={closeDialog} />
-        <PrimaryButton testID="dialog-confirm" label="确定" onPress={props.onConfirm} />
+        <GhostButton testID="dialog-cancel" label={pick("取消", "Cancel")} onPress={closeDialog} />
+        <PrimaryButton testID="dialog-confirm" label={pick("确定", "OK")} onPress={props.onConfirm} />
       </View>
     </DialogFrame>
   );
@@ -1129,10 +1140,10 @@ function InputDialog(props: { title: string; value: string; onConfirm: () => voi
 
 function DeleteDialog(props: { items: Item[] }) {
   return (
-    <DialogFrame title={`删除 ${props.items.length} 项`}>
+    <DialogFrame title={pick(`删除 ${props.items.length} 项`, `Delete ${props.items.length} items`)}>
       <Text style={{ fontSize: 12.5, color: t().text2, lineHeight: 19 }}>{deleteMessage(props.items)}</Text>
       <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
-        <GhostButton label="取消" onPress={closeDialog} />
+        <GhostButton label={pick("取消", "Cancel")} onPress={closeDialog} />
         <View
           testID="dialog-delete-confirm"
           onPress={() => void confirmDelete()}
@@ -1145,7 +1156,7 @@ function DeleteDialog(props: { items: Item[] }) {
             justifyContent: "center",
           }}
         >
-          <Text style={{ fontSize: 12, fontWeight: 600, color: "#ffffff" }}>删除</Text>
+          <Text style={{ fontSize: 12, fontWeight: 600, color: "#ffffff" }}>{pick("删除", "Delete")}</Text>
         </View>
       </View>
     </DialogFrame>
@@ -1154,8 +1165,8 @@ function DeleteDialog(props: { items: Item[] }) {
 
 function deleteMessage(items: Item[]): string {
   const names = items.slice(0, 5).map((item) => item.name).join("、");
-  const more = items.length > 5 ? ` 等 ${items.length} 项` : "";
-  return `将从设备删除：${clipText(names + more, 60)}。删除后无法恢复。`;
+  const more = items.length > 5 ? pick(` 等 ${items.length} 项`, ` and ${items.length} more items`) : "";
+  return pick(`将从设备删除：${clipText(names + more, 60)}。删除后无法恢复。`, `Will delete from device: ${clipText(names + more, 60)}. This cannot be undone.`);
 }
 
 function QuickMoveDialog() {
@@ -1163,18 +1174,18 @@ function QuickMoveDialog() {
   keymap.bind("down", () => moveQuickIndex(1), { when: "always" });
   keymap.bind("up", () => moveQuickIndex(-1), { when: "always" });
   return (
-    <DialogFrame title="快速移动">
+    <DialogFrame title={pick("快速移动", "Quick move")}>
       <Input
         testID="dialog-input"
         autoFocus
         value={quickMoveQuery()}
         onChange={(e) => setDialogValue(e.value)}
         onSubmit={() => void confirmQuickMove()}
-        placeholder="筛选目标目录…"
+        placeholder={pick("筛选目标目录…", "Filter target folders…")}
         style={inputStyle()}
       />
       <If when={quickMoveLoading()}>
-        <Text style={{ fontSize: 12, color: t().text3 }}>正在列目录…</Text>
+        <Text style={{ fontSize: 12, color: t().text3 }}>{pick("正在列目录…", "Listing folders…")}</Text>
       </If>
       <Scroll style={{ maxHeight: 220 }}>
         <Each of={quickMoveFiltered()} key="index">
@@ -1199,7 +1210,7 @@ function QuickMoveDialog() {
           )}
         </Each>
       </Scroll>
-      <Text style={{ fontSize: 10.5, color: t().text3 }}>↑↓ 选择 · ⏎ 移动 · Esc 取消</Text>
+      <Text style={{ fontSize: 10.5, color: t().text3 }}>{pick("↑↓ 选择 · ⏎ 移动 · Esc 取消", "↑↓ select · ⏎ move · Esc cancel")}</Text>
     </DialogFrame>
   );
 }
@@ -1222,43 +1233,43 @@ function quickMoveLoading(): boolean {
 function verdictText(info: Diagnostics | null): string {
   if (!info) return "";
   const v = info.verdict;
-  if (typeof v === "object" && "OccupiedByApp" in v) return `被 ${v.OccupiedByApp.holder} 占用`;
-  if (v === "Ready") return "可以连接";
-  if (v === "NoDevice") return "没有设备";
-  if (v === "NotFileTransferMode") return "设备没在文件传输模式";
-  if (v === "DaemonHoldsDevice") return "ptpcamerad 占着设备";
+  if (typeof v === "object" && "OccupiedByApp" in v) return pick(`被 ${v.OccupiedByApp.holder} 占用`, `held by ${v.OccupiedByApp.holder}`);
+  if (v === "Ready") return pick("可以连接", "Ready to connect");
+  if (v === "NoDevice") return pick("没有设备", "No device");
+  if (v === "NotFileTransferMode") return pick("设备没在文件传输模式", "Device is not in file transfer mode");
+  if (v === "DaemonHoldsDevice") return pick("ptpcamerad 占着设备", "ptpcamerad holds the device");
   return String(v);
 }
 
 function DiagnoseDialog(props: { json: string; info: Diagnostics | null; loading: boolean; savedPath: string }) {
   return (
-    <DialogFrame title="诊断">
+    <DialogFrame title={pick("诊断", "Diagnose")}>
       <If when={props.info !== null}>
         <View style={{ gap: 2 }}>
-          <Text style={{ fontSize: 12, color: t().text }}>{`结论：${verdictText(props.info)}`}</Text>
+          <Text style={{ fontSize: 12, color: t().text }}>{pick(`结论：${verdictText(props.info)}`, `Verdict: ${verdictText(props.info)}`)}</Text>
           <Text style={{ fontSize: 11, color: t().text2, fontFamily: MONO }}>
-            {`设备 ${props.info?.devices.length ?? 0} 台 · 接口占用者 ${props.info?.mtp_interface_owner ?? "无"} · 守护进程 ${props.info?.daemon.is_running ? "运行中" : "未运行"}`}
+            {pick(`设备 ${props.info?.devices.length ?? 0} 台 · 接口占用者 ${props.info?.mtp_interface_owner ?? pick("无", "none")} · 守护进程 ${props.info?.daemon.is_running ? pick("运行中", "running") : pick("未运行", "not running")}`, `Devices ${props.info?.devices.length ?? 0} · interface owner ${props.info?.mtp_interface_owner ?? "none"} · daemon ${props.info?.daemon.is_running ? "running" : "not running"}`)}
           </Text>
         </View>
       </If>
       <Scroll style={{ maxHeight: 240 }}>
         <Text testID="diagnose-json" style={{ fontSize: 10.5, color: t().text2, fontFamily: MONO, lineHeight: 15 }}>
-          {props.loading ? "正在读取…" : props.json}
+          {props.loading ? pick("正在读取…", "Reading…") : props.json}
         </Text>
       </Scroll>
       <If when={props.savedPath !== ""}>
-        <Text testID="diagnose-saved" style={{ fontSize: 11, color: t().ok }}>{`已保存：${props.savedPath}`}</Text>
+        <Text testID="diagnose-saved" style={{ fontSize: 11, color: t().ok }}>{pick(`已保存：${props.savedPath}`, `Saved: ${props.savedPath}`)}</Text>
       </If>
       <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
         <GhostButton
           testID="diagnose-copy"
-          label="复制 JSON"
+          label={pick("复制 JSON", "Copy JSON")}
           onPress={() => {
             void Clipboard.writeText(props.json).catch(() => {});
           }}
         />
-        <GhostButton testID="diagnose-export" label="导出到 Downloads" onPress={() => void exportDiagnostics()} />
-        <PrimaryButton testID="diagnose-close" label="关闭" onPress={closeDialog} />
+        <GhostButton testID="diagnose-export" label={pick("导出到 Downloads", "Export to Downloads")} onPress={() => void exportDiagnostics()} />
+        <PrimaryButton testID="diagnose-close" label={pick("关闭", "Close")} onPress={closeDialog} />
       </View>
     </DialogFrame>
   );
@@ -1268,7 +1279,7 @@ function Dialogs() {
   return (
     <If when={s().dialog !== null}>
       <If when={s().dialog?.kind === "new-folder"}>
-        <InputDialog title="新建文件夹" value={dialogValue()} onConfirm={() => void confirmNewFolder()} />
+        <InputDialog title={pick("新建文件夹", "New folder")} value={dialogValue()} onConfirm={() => void confirmNewFolder()} />
       </If>
       <If when={s().dialog?.kind === "rename"}>
         <InputDialog title={renameTitle()} value={dialogValue()} onConfirm={() => void confirmRename()} />
@@ -1299,7 +1310,7 @@ function dialogValue(): string {
 
 function renameTitle(): string {
   const dialog = s().dialog;
-  return dialog && dialog.kind === "rename" ? `重命名 ${clipText(dialog.oldName, 22)}` : "重命名";
+  return dialog && dialog.kind === "rename" ? pick(`重命名 ${clipText(dialog.oldName, 22)}`, `Rename ${clipText(dialog.oldName, 22)}`) : pick("重命名", "Rename");
 }
 
 function deleteItems(): Item[] {
@@ -1369,7 +1380,7 @@ function DragOverlay() {
         }}
       >
         <View style={{ paddingLeft: 14, paddingRight: 14, paddingTop: 8, paddingBottom: 8, borderRadius: 8, backgroundColor: t().elev, borderWidth: 1, borderColor: t().accent }}>
-          <Text style={{ fontSize: 12.5, color: t().text }}>{`松手上传到 ${activeFolderLabel()}`}</Text>
+          <Text style={{ fontSize: 12.5, color: t().text }}>{pick(`松手上传到 ${activeFolderLabel()}`, `Drop to upload to ${activeFolderLabel()}`)}</Text>
         </View>
       </View>
     </If>
