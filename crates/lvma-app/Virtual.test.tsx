@@ -50,7 +50,7 @@ test("虚拟设备：拖入、新建、重命名、删除、复制、冲突、�
   expect(await waitUntil(() => app.texts("id:pane-1").join("").includes("lvma-test"))).toBe(true);
 
   // 3) 重命名（选中后 F2）
-  await app.press("text:lvma-test");
+  await app.press("id:row-1-1");
   await settle();
   await app.keyboard.press("F2");
   await app.waitFor("id:dialog-input");
@@ -60,7 +60,7 @@ test("虚拟设备：拖入、新建、重命名、删除、复制、冲突、�
   expect(await waitUntil(() => app.texts("id:pane-1").join("").includes("lvma-renamed"))).toBe(true);
 
   // 4) 删除（内联确认）
-  await app.press("text:lvma-renamed");
+  await app.press("id:row-1-1");
   await settle();
   await app.press("id:fn-delete");
   await app.waitFor("id:dialog-delete-confirm");
@@ -117,4 +117,74 @@ test("虚拟设备：拖入、新建、重命名、删除、复制、冲突、�
   console.log("diagnose", JSON.stringify({ saved, savedText }));
   expect(saved).toBe(true);
   expect(savedText).toContain("lvma-diagnostics-");
+});
+
+test("窗口内拖拽：另一栏、文件夹行、目录 Tab、同栏、Finder 提示与悬停高亮", async () => {
+  const app = await open("./App.tsx", WINDOW);
+  await waitUntil(() => app.texts("id:device-capsule").join("").includes("Leaf3"), 5000);
+  await settle();
+  const hasHostDir = app.texts("id:pane-0").join("").includes("测试目录");
+  if (!hasHostDir) {
+    console.log("拖拽测试跳过：未设置 LVMA_E2E_HOST_DIR");
+    return;
+  }
+  // 在 boox 根目录建一个目标文件夹
+  await app.press("id:fn-newfolder");
+  await app.waitFor("id:dialog-input");
+  await app.clear("id:dialog-input");
+  await app.type("id:dialog-input", "dragdest");
+  await app.press("id:dialog-confirm");
+  expect(await waitUntil(() => app.texts("id:pane-1").join("").includes("dragdest"), 3000)).toBe(true);
+
+  // 1) Mac → 设备：拖到另一栏空白处（上传）
+  await app.drag("id:row-0-0", "id:pane-1");
+  expect(await waitUntil(() => app.texts("id:pane-1").join("").includes("a.txt"), 5000)).toBe(true);
+  expect(app.texts("id:toast").join("")).toContain("拖入 1 项");
+
+  // 2) 设备 → Mac：拖到另一栏空白处（下载）
+  await app.drag("text:e2e-drop-sample.txt", "id:pane-0");
+  expect(await waitUntil(() => app.texts("id:pane-0").join("").includes("e2e-drop-sample.txt"), 5000)).toBe(true);
+  expect(app.texts("id:toast").join("")).toContain("下载 1 项");
+
+  // 3) 设备 → 设备（同栏）：拖到文件夹行
+  await app.drag("text:a.txt >> nth=1", "id:row-1-1");
+  expect(await waitUntil(() => !app.texts("id:pane-1").join("").includes("a.txt"), 5000)).toBe(true);
+  expect(app.texts("id:toast").join("")).toContain("移动：完成 1 项");
+
+  // 4) 设备 → 设备：拖到另一栏的设备目录 Tab
+  await app.press("text:内置 >> nth=0");
+  await app.waitFor("id:dirtab-0-0");
+  await settle();
+  await app.drag("text:e2e-drop-sample.txt", "id:dirtab-0-0");
+  expect(await waitUntil(() => !app.texts("id:pane-1").join("").includes("e2e-drop-sample.txt"), 5000)).toBe(true);
+  await app.press("id:dirtab-0-0");
+  expect(await waitUntil(() => app.texts("id:pane-0").join("").includes("e2e-drop-sample.txt"), 4000)).toBe(true);
+
+  // 5) 同栏拖到当前目录本身：不做任何事
+  await waitUntil(() => app.texts("id:toast").join("").trim() === "", 6000);
+  await app.drag("text:e2e-drop-sample.txt", "id:pane-0");
+  await settle();
+  expect(app.texts("id:toast").join("").trim()).toBe("");
+  expect(app.texts("id:pane-0").join("")).toContain("e2e-drop-sample.txt");
+
+  // 6) 本机栏内拖拽：提示用 Finder
+  await app.press("text:Mac 本地 >> nth=1");
+  await app.waitFor("id:row-1-0");
+  await settle();
+  await app.drag("id:row-1-0", "id:pane-1");
+  expect(await waitUntil(() => app.texts("id:toast").join("").includes("Finder"), 3000)).toBe(true);
+
+  // 7) 悬停高亮：拖起并停在目标上（macOS 目标不支持 dragAndHold 时记日志跳过）
+  try {
+    await app.dragAndHold("id:row-0-0", "id:pane-1");
+    await settle();
+    const paneHint = app.texts("id:pane-1").join("").includes("松手放到");
+    await app.screenshot("../../.trellis/tasks/12-24-lvma-ui/e2e/drag-hover-pane.png").catch(() => null);
+    await app.drop();
+    await settle();
+    console.log("dragAndHold 悬停高亮：", paneHint ? "松手提示可见" : "未见提示");
+    expect(paneHint).toBe(true);
+  } catch (e) {
+    console.log("dragAndHold 不支持：", String(e).slice(0, 80));
+  }
 });

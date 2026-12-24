@@ -66,6 +66,22 @@ export interface PaneState {
   error: string;
 }
 
+/** 窗口内拖拽的载荷：来源栏与拖动的名字（选区或单个）。 */
+export interface DragPayload {
+  paneIndex: 0 | 1;
+  names: string[];
+}
+
+/** 拖拽落点：目标栏；handle 是设备目录（缺省为当前目录），path 是本机目录。 */
+export interface DropTarget {
+  paneIndex: 0 | 1;
+  handle?: number;
+  path?: string;
+}
+
+/** 当前悬停的落点键（row:/tab:/pane:），只用于高亮。 */
+export const dropTarget = signal<string | null>(null);
+
 export interface TransferRec {
   id: number;
   label: string;
@@ -234,10 +250,13 @@ export function selectedItems(): Item[] {
   return visibleItems(pane, s.showHidden).filter((item) => chosen.has(item.name));
 }
 
+let toastSeq = 0;
+
 function showToast(text: string) {
+  const seq = ++toastSeq;
   set({ toast: text });
   setTimeout(() => {
-    if (S().toast === text) set({ toast: null });
+    if (toastSeq === seq) set({ toast: null });
   }, TOAST_MS);
 }
 
@@ -612,9 +631,36 @@ async function reloadDevicePanes() {
   const s = S();
   const tasks: Promise<void>[] = [];
   for (const index of [0, 1] as const) {
-    if (s.panes[index].kind === "device" && s.panes[index].stack.length > 0) tasks.push(loadPane(index));
+    if (s.panes[index].kind === "device" && s.panes[index].stack.length > 0) {
+      tasks.push(loadPane(index));
+      if (s.panes[index].stack.length === 1) tasks.push(refreshDirTabs(index));
+    }
   }
   await Promise.all(tasks);
+}
+
+/** 根目录变化后重建目录 Tab（新建/删除/移动都会走这里）。 */
+async function refreshDirTabs(index: 0 | 1): Promise<void> {
+  const key = deviceKey();
+  if (!key) return;
+  const pane = S().panes[index];
+  if (pane.kind !== "device" || pane.stack.length !== 1) return;
+  const volumeId = pane.volumeId;
+  const storageId = pane.storageId;
+  try {
+    const root = await api.list(key, storageId, 0, true);
+    const cur = S().panes[index];
+    if (cur.volumeId !== volumeId || cur.stack.length !== 1) return;
+    const folders = root
+      .filter((e) => e.is_folder && !e.name.startsWith("."))
+      .sort((a, b) => a.name.localeCompare(b.name, "zh-CN", { numeric: true }))
+      .slice(0, MAX_DIR_TABS);
+    const tabs: DirTab[] = folders.map((f) => ({ label: f.name, handle: f.object.handle }));
+    patchPane(index, { dirTabs: tabs, activeTab: -1 });
+    void fillTabCounts(index, volumeId, tabs);
+  } catch {
+    // 根目录列不出时保留现有 Tab
+  }
 }
 
 // ---------- 操作 ----------
@@ -649,7 +695,16 @@ function summarizeMove(report: MoveReport): string {
   return pick(`移动：${summarizeReport(flat)}`, `Move: ${summarizeReport(flat)}`);
 }
 
+// 小文件可能在 api.upload/download 返回 id 之前就传完；先到的完成报告暂存在这里，注册时再补提示。
+const orphanReports = new Map<number, TransferReport>();
+
 function registerTransfer(id: number, label: string) {
+  const orphan = orphanReports.get(id);
+  if (orphan) {
+    orphanReports.delete(id);
+    applyFinished(orphan, label);
+    return;
+  }
   const rec: TransferRec = { id, label, progress: null, done: false, summary: "" };
   set({ transfers: [...S().transfers, rec].slice(-MAX_RECENT_TRANSFERS) });
 }
@@ -1022,6 +1077,94 @@ export async function dropLocalFiles(uris: string[]) {
   }
 }
 
+export function setDropTarget(key: string | null): void {
+  if (dropTarget() !== key) dropTarget.set(key);
+}
+
+export function clearDropTarget(key: string): void {
+  if (dropTarget() === key) dropTarget.set(null);
+}
+
+/** 拖动某一行时带的载荷：这一行在选区里就整选区一起拖，否则只拖它自己。 */
+export function dragPayloadFor(paneIndex: 0 | 1, name: string): DragPayload {
+  const pane = S().panes[paneIndex];
+  return { paneIndex, names: pane.selected.includes(name) ? pane.selected : [name] };
+}
+
+function dragPayload(value: unknown): DragPayload | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as { paneIndex?: unknown; names?: unknown };
+  if ((raw.paneIndex !== 0 && raw.paneIndex !== 1) || !Array.isArray(raw.names)) return null;
+  const names = raw.names.filter((n): n is string => typeof n === "string");
+  return names.length > 0 ? { paneIndex: raw.paneIndex, names } : null;
+}
+
+async function reloadAllPanes() {
+  const tasks: Promise<void>[] = [];
+  for (const index of [0, 1] as const) {
+    const pane = S().panes[index];
+    if (pane.stack.length > 0) tasks.push(loadPane(index));
+  }
+  await Promise.all(tasks);
+}
+
+/** 窗口内拖放：Mac→设备上传、设备→Mac 下载、设备→设备（含同栏）移动到目标目录。 */
+export async function dropItems(value: unknown, target: DropTarget) {
+  setDropTarget(null);
+  focusRoot();
+  const payload = dragPayload(value);
+  if (!payload) return;
+  const s = S();
+  const src = s.panes[payload.paneIndex];
+  const dst = s.panes[target.paneIndex];
+  const items = src.items.filter((item) => payload.names.includes(item.name));
+  if (items.length === 0) return;
+  if (src.kind === "host" && dst.kind === "host") {
+    showToast(pick("本机栏之间请用 Finder 复制", "Use Finder to copy between Mac folders"));
+    return;
+  }
+  const key = deviceKey();
+  if (!key || s.sessionState !== "ready") {
+    showToast(pick("设备未连接", "Device not connected"));
+    return;
+  }
+  if (src.kind === "host") {
+    const dest = { storage_id: dst.storageId, handle: target.handle ?? currentHandle(dst) };
+    try {
+      const paths = items.map((item) => item.hostPath!);
+      const id = await api.upload(key, paths, dest, "ask");
+      registerTransfer(id, pick(`拖入 ${paths.length} 项到 ${volumeLabel(dst.volumeId)}`, `Upload ${paths.length} dropped items to ${volumeLabel(dst.volumeId)}`));
+    } catch (e) {
+      showToast(errorText(e));
+    }
+    return;
+  }
+  if (dst.kind === "host") {
+    const outDir = target.path ?? currentPath(dst);
+    try {
+      const objects = items.map((item) => item.object!);
+      const id = await api.download(key, objects, outDir, "ask");
+      registerTransfer(id, pick(`下载 ${items.length} 项到 ${baseName(outDir) || pick("本机", "Mac")}`, `Download ${items.length} items to ${baseName(outDir) || "Mac"}`));
+    } catch (e) {
+      showToast(errorText(e));
+    }
+    return;
+  }
+  const dest = { storage_id: dst.storageId, handle: target.handle ?? currentHandle(dst) };
+  // 拖到同一存储的当前所在目录本身：什么也不做
+  if (src.storageId === dst.storageId && dest.handle === currentHandle(src)) return;
+  // 不能把一个文件夹移进它自己
+  const objects = items.filter((item) => item.object && item.object.handle !== dest.handle).map((item) => item.object!);
+  if (objects.length === 0) return;
+  try {
+    const report = await api.move(key, objects, dest, "ask");
+    showToast(summarizeMove(report));
+    scheduleReloadDevicePanes();
+  } catch (e) {
+    showToast(errorText(e));
+  }
+}
+
 export function answerConflict(choice: "keep_both" | "overwrite" | "skip") {
   const conflict = S().conflict;
   if (!conflict) return;
@@ -1041,19 +1184,30 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function handleTransferFinished(report: TransferReport) {
-  const rec = S().transfers.find((t) => t.id === report.transfer_id);
+function summarizeTransferReport(report: TransferReport): string {
   const copied = report.items.filter((item) => typeof item.result === "object" && "Copied" in item.result).length;
   const failed = report.items.filter((item) => typeof item.result === "object" && "Failed" in item.result).length;
   const skipped = report.items.length - copied - failed;
   const outcomeLabel =
     report.outcome === "Completed" ? pick(`完成 ${copied} 项`, `${copied} done`) : report.outcome === "Cancelled" ? pick("已取消", "Cancelled") : report.outcome === "Disconnected" ? pick("设备断开，已中止", "Device disconnected, aborted") : pick(`失败 ${failed} 项`, `${failed} failed`);
   const extra = skipped > 0 ? pick(`，跳过 ${skipped} 项`, `, ${skipped} skipped`) : "";
-  const summary = `${outcomeLabel}${extra}`;
+  return `${outcomeLabel}${extra}`;
+}
+
+function applyFinished(report: TransferReport, label: string) {
   set({ transfers: S().transfers.filter((t) => t.id !== report.transfer_id) });
-  showToast(rec ? `${rec.label}：${summary}` : pick(`传输：${summary}`, `Transfer: ${summary}`));
-  scheduleReloadDevicePanes();
+  showToast(`${label}：${summarizeTransferReport(report)}`);
+  void reloadAllPanes();
   void refreshStorages();
+}
+
+function handleTransferFinished(report: TransferReport) {
+  const rec = S().transfers.find((t) => t.id === report.transfer_id);
+  if (!rec) {
+    orphanReports.set(report.transfer_id, report);
+    return;
+  }
+  applyFinished(report, rec.label);
 }
 
 function handleEvent(ev: Event) {

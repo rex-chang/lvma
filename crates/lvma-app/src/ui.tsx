@@ -11,6 +11,7 @@ import {
   answerConflict,
   cancelAllTransfers,
   cancelTransfer,
+  clearDropTarget,
   closeDialog,
   confirmDelete,
   confirmNewFolder,
@@ -18,7 +19,10 @@ import {
   confirmRename,
   copyFromPane,
   copyToOther,
+  dragPayloadFor,
+  dropItems,
   dropLocalFiles,
+  dropTarget,
   exportDiagnostics,
   filterRef,
   focusRoot,
@@ -38,11 +42,13 @@ import {
   selectRow,
   setConflictApplyAll,
   setDialogValue,
+  setDropTarget,
   setFilter,
   switchVolume,
   toggleHidden,
   toggleLayout,
   toggleSort,
+  volumeLabel,
   visibleItems,
   selectPane,
   setDragOver,
@@ -411,6 +417,9 @@ function DirTabsRow(props: { index: 0 | 1 }) {
           <View
             testID={`dirtab-${props.index}-${idx()}`}
             onPress={() => void openDirTab(props.index, idx())}
+            onDragOver={() => setDropTarget(dropTabKey(props.index, idx()))}
+            onDragLeave={() => clearDropTarget(dropTabKey(props.index, idx()))}
+            onDrop={({ value }) => void dropItems(value, { paneIndex: props.index, handle: tab().handle, path: tab().path })}
             hoverStyle={{ backgroundColor: t().elevHover }}
             style={{
               height: 21,
@@ -420,15 +429,26 @@ function DirTabsRow(props: { index: 0 | 1 }) {
               flexDirection: "row",
               alignItems: "center",
               gap: 4,
-              backgroundColor: s().panes[props.index].activeTab === idx() ? t().accentSoft : "transparent",
+              backgroundColor: isDropTab(props.index, idx())
+                ? t().rowSel
+                : s().panes[props.index].activeTab === idx()
+                  ? t().accentSoft
+                  : "transparent",
               borderWidth: 1,
-              borderColor: s().panes[props.index].activeTab === idx() ? t().accentLine : "transparent",
+              borderColor: isDropTab(props.index, idx())
+                ? t().accent
+                : s().panes[props.index].activeTab === idx()
+                  ? t().accentLine
+                  : "transparent",
             }}
           >
             <Text
               style={{
                 fontSize: 11.5,
-                color: s().panes[props.index].activeTab === idx() ? t().accent : t().text2,
+                color:
+                  isDropTab(props.index, idx()) || s().panes[props.index].activeTab === idx()
+                    ? t().accent
+                    : t().text2,
               }}
             >
               {clipText(tab().label, 10)}
@@ -504,10 +524,76 @@ function ColumnHeader(props: { index: 0 | 1 }) {
 
 // ---------- 文件行与文件表 ----------
 
+function dropRowKey(paneIndex: 0 | 1, name: string): string {
+  return `row:${paneIndex}:${name}`;
+}
+
+function dropTabKey(paneIndex: 0 | 1, idx: number): string {
+  return `tab:${paneIndex}:${idx}`;
+}
+
+function dropPaneKey(paneIndex: 0 | 1): string {
+  return `pane:${paneIndex}`;
+}
+
+function isDropRow(paneIndex: 0 | 1, item: Item): boolean {
+  return item.isFolder && dropTarget() === dropRowKey(paneIndex, item.name);
+}
+
+function isDropTab(paneIndex: 0 | 1, idx: number): boolean {
+  return dropTarget() === dropTabKey(paneIndex, idx);
+}
+
+function isDropPane(paneIndex: 0 | 1): boolean {
+  return dropTarget() === dropPaneKey(paneIndex);
+}
+
+function dropHintText(paneIndex: 0 | 1): string {
+  const pane = s().panes[paneIndex];
+  const stack = pane.stack;
+  const current = stack.length > 0 ? stack[stack.length - 1].name : "";
+  const volume = volumeLabel(pane.volumeId);
+  const label = stack.length > 1 && current ? `${volume} / ${current}` : volume;
+  return pick(`松手放到 ${label}`, `Drop into ${label}`);
+}
+
+function DragChip(props: { name: string; isFolder: boolean }) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingLeft: 8,
+        paddingRight: 8,
+        paddingTop: 4,
+        paddingBottom: 4,
+        borderRadius: 6,
+        backgroundColor: t().elev,
+        borderWidth: 1,
+        borderColor: t().borderStrong,
+      }}
+    >
+      <Image src={iconUri(kindOf(props.name, props.isFolder), t())} style={{ width: 14, height: 14 }} />
+      <Text style={{ fontSize: 11.5, color: t().text }}>{clipText(props.name, 22)}</Text>
+    </View>
+  );
+}
+
 function FileRow(props: { paneIndex: 0 | 1; item: Item; index: number }) {
   return (
     <View
+      testID={`row-${props.paneIndex}-${props.index}`}
+      dragValue={dragPayloadFor(props.paneIndex, props.item.name)}
+      dragPreview={<DragChip name={props.item.name} isFolder={props.item.isFolder} />}
       onPress={(e) => selectRow(props.paneIndex, props.index, e.modifiers, e.clickCount)}
+      onDragOver={props.item.isFolder ? () => setDropTarget(dropRowKey(props.paneIndex, props.item.name)) : undefined}
+      onDragLeave={props.item.isFolder ? () => clearDropTarget(dropRowKey(props.paneIndex, props.item.name)) : undefined}
+      onDrop={
+        props.item.isFolder
+          ? ({ value }) => void dropItems(value, { paneIndex: props.paneIndex, handle: props.item.object?.handle, path: props.item.hostPath })
+          : undefined
+      }
       hoverStyle={{ backgroundColor: t().rowHover }}
       style={{
         height: 26,
@@ -516,7 +602,7 @@ function FileRow(props: { paneIndex: 0 | 1; item: Item; index: number }) {
         paddingLeft: 12,
         paddingRight: 12,
         gap: 7,
-        backgroundColor: rowBackground(props.paneIndex, props.item.name),
+        backgroundColor: isDropRow(props.paneIndex, props.item) ? t().rowSel : rowBackground(props.paneIndex, props.item.name),
         opacity: props.item.hidden ? 0.62 : 1,
       }}
     >
@@ -525,7 +611,7 @@ function FileRow(props: { paneIndex: 0 | 1; item: Item; index: number }) {
         style={{
           flex: 1,
           fontSize: 12.5,
-          color: rowTextColor(props.paneIndex, props.item.name),
+          color: isDropRow(props.paneIndex, props.item) ? t().accent : rowTextColor(props.paneIndex, props.item.name),
         }}
       >
         {clipText(props.item.name, s().layout === "single" ? 62 : 19)}
@@ -559,7 +645,15 @@ function PaneView(props: { index: 0 | 1 }) {
     <View
       testID={`pane-${props.index}`}
       onPress={() => selectPane(props.index)}
-      style={{ flex: 1, flexDirection: "column", backgroundColor: t().surface, minWidth: 0 }}
+      onDragOver={() => setDropTarget(dropPaneKey(props.index))}
+      onDragLeave={() => clearDropTarget(dropPaneKey(props.index))}
+      onDrop={({ value }) => void dropItems(value, { paneIndex: props.index })}
+      style={{
+        flex: 1,
+        flexDirection: "column",
+        backgroundColor: isDropPane(props.index) ? t().accentSoft : t().surface,
+        minWidth: 0,
+      }}
     >
       <View
         style={{
@@ -572,6 +666,22 @@ function PaneView(props: { index: 0 | 1 }) {
       <DirTabsRow index={props.index} />
       <ColumnHeader index={props.index} />
       <View style={{ flex: 1, minHeight: 0 }}>
+        <If when={isDropPane(props.index)}>
+          <View
+            testID={`drop-hint-${props.index}`}
+            style={{
+              height: 24,
+              justifyContent: "center",
+              paddingLeft: 12,
+              paddingRight: 12,
+              backgroundColor: t().accentSoft,
+              borderBottomWidth: 1,
+              borderBottomColor: t().accentLine,
+            }}
+          >
+            <Text style={{ fontSize: 11, color: t().accent }}>{dropHintText(props.index)}</Text>
+          </View>
+        </If>
         <If when={s().panes[props.index].error !== ""}>
           <View style={{ padding: 16 }}>
             <Text style={{ fontSize: 12, color: t().danger, lineHeight: 18 }}>{s().panes[props.index].error}</Text>
@@ -1400,9 +1510,16 @@ export function Root() {
       focusable
       captureKeys="all"
       onKeyDown={handleKey}
-      onDragEnter={() => setDragOver(true)}
-      onDragLeave={() => setDragOver(false)}
-      onFileDrop={(e) => void dropLocalFiles(e.uris)}
+      onDragEnter={(e) => {
+        if (e.value == null) setDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.value == null) setDragOver(false);
+      }}
+      onFileDrop={(e) => {
+        setDragOver(false);
+        void dropLocalFiles(e.uris);
+      }}
       style={{ flex: 1, backgroundColor: t().winBg, position: "relative" }}
     >
       <TopBar />

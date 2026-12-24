@@ -532,6 +532,12 @@ impl Lvma {
 
     /// 本机常用目录（Downloads、Desktop、Documents）。
     pub async fn home_dirs() -> Result<String, String> {
+        if is_virtual_mode() {
+            if let Ok(dir) = std::env::var("LVMA_E2E_HOST_DIR") {
+                let dirs = vec![serde_json::json!({ "name": "测试目录", "path": dir })];
+                return json(&dirs);
+            }
+        }
         let home = std::env::var("HOME").map_err(|_| "没有 HOME 环境变量".to_string())?;
         let home = PathBuf::from(home);
         let dirs: Vec<serde_json::Value> = [

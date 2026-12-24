@@ -55,3 +55,26 @@ N=.trellis/tasks/12-24-lvma-mtp-app/spike/work/nsh/bin/nsh
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 cargo test -p lvma-engine --test e2e
 ```
+
+## 阶段 7：窗口内拖拽（2026-12-24 完成）
+
+- [x] 文件行：`dragValue`（当前选区或单行 `{ paneIndex, names }`）+ `dragPreview`（主题化 `DragChip`）。
+- [x] 落点：另一栏空白处（`DropTarget { paneIndex }` → 当前目录）、文件夹行（`handle` 或本机 `path`）、设备/本机目录 Tab；`onDragOver` 记 `dropTarget` 信号，`onDragLeave` 清除，`onDrop` 取 `{ value }`。整栏高亮用 `accentSoft` 背景 + 顶部「松手放到 …」提示条（`drop-hint-<n>`），文件夹行/目录 Tab 高亮用 `rowSel` + `accent`。
+- [x] 语义（`state.ts dropItems`）：Mac→设备上传、设备→Mac 下载、设备→设备（跨栏与同栏）移动到目标目录；拖到当前所在目录本身不做事；同机栏之间提示用 Finder；冲突策略沿用 `"ask"`；复用现有 `api.upload/download/move`，不新增引擎接口。
+- [x] 根视图 `onDragEnter/Leave` 只对 `value == null`（外部文件拖入）显示上传遮罩，窗口内拖拽不再误触发。
+- [x] 目录 Tab 随根目录刷新（新建/删除/移动/上传后重建 `dirTabs`，`refreshDirTabs`）。
+- [x] 传输完成竞态：小文件可能在返回 `id` 前就传完，`orphanReports` 暂存先到的完成报告，`registerTransfer` 时补提示；`showToast` 用序号避免同文案旧定时器提前清掉新 toast。
+- [x] 传输完成后刷新所有栏（设备→Mac 下载立刻出现在本机栏）。
+- [x] 测试钩子：虚拟模式下 `LVMA_E2E_HOST_DIR` 覆盖 `home_dirs()`，本机栏指向受控目录（仅调试构建）。
+- [x] `Virtual.test.tsx`（macOS 目标，虚拟设备，独立 `LVMA_E2E_DATA` + `LVMA_E2E_HOST_DIR`）：行到另一栏（上传/下载）、同栏到文件夹行（移动）、到另一栏目录 Tab（移动）、同栏到当前目录不做事、本机栏内拖拽提示 Finder；`dragAndHold` 在 macOS 目标不支持，记录并继续。
+- [x] `DragHover.test.tsx`（无头运行，`dragAndHold`）：文件夹行、目录 Tab、整栏悬停高亮与「松手放到 …」提示（`viewStyle` / `drop-hint-1` 断言）。
+- [x] 真机 macOS 悬停截图（虚拟设备 dev 宿主 + 真实鼠标事件 `CGEvent`）：`e2e/drag-hover-folder-row.png`、`drag-hover-dir-tab.png`、`drag-hover-pane.png`。
+
+### 阶段 7 验证命令
+
+```sh
+HOST=$(mktemp -d); printf 'a\n' > "$HOST/a.txt"; printf 'b\n' > "$HOST/b.txt"; DATA=$(mktemp -d)
+LVMA_E2E_VIRTUAL=1 LVMA_E2E_DATA=$DATA LVMA_E2E_HOST_DIR=$HOST "$N" test --target macos Virtual.test.tsx
+LVMA_E2E_VIRTUAL=1 LVMA_E2E_DATA=$DATA LVMA_E2E_HOST_DIR=$HOST "$N" test DragHover.test.tsx
+rm -rf "$HOST" "$DATA"
+```
