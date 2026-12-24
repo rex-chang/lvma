@@ -85,6 +85,9 @@ pub struct Fixture {
     pub serial: String,
     pub storages: Vec<PathBuf>,
     current: Option<MtpDeviceInfo>,
+    /// 是否开启虚拟设备的目录监听。默认关：监听重扫与写操作并发时有偶发对象树错乱，
+    /// 只有验证 DirectoryChanged 的 AE3 需要它。
+    watch: bool,
 }
 
 impl Fixture {
@@ -98,7 +101,14 @@ impl Fixture {
             serial: serial.to_string(),
             storages,
             current: None,
+            watch: false,
         }
+    }
+
+    /// 开启目录监听（只给验证 DirectoryChanged 的场景用）。
+    pub fn watching(mut self) -> Self {
+        self.watch = true;
+        self
     }
 
     pub fn register(&mut self) -> DeviceKey {
@@ -121,6 +131,7 @@ impl Fixture {
                     read_only: false,
                 })
                 .collect(),
+            watch_backing_dirs: self.watch,
             ..VirtualDeviceConfig::default()
         };
         let info = register_virtual_device(&config);

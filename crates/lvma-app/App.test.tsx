@@ -1,28 +1,46 @@
-// NSH 测试：阶段 2 浏览界面。无头跑挂载与布局；--target macos 额外验证键盘与主题切换。
+// NSH 测试：浏览界面。无头跑挂载与布局；--target macos 额外验证按键。
+// 真实设备（不设 LVMA_E2E_VIRTUAL）跑键盘与目录 Tab；虚拟设备跑 Virtual.test.tsx。
 import { expect, open, test } from "nsh/test";
 
 const WINDOW = { width: 1024, height: 640, platform: "macos" as const };
 const SHOT_DIR = "../../.trellis/tasks/12-24-lvma-ui/e2e/";
 const SETTLE_MS = 350;
 
-function settle() {
-  return new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+function settle(ms = SETTLE_MS) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isVirtual(app: { texts(selector?: string | null): string[] }): boolean {
+  return app.texts("id:device-capsule").join("").includes("Leaf3");
 }
 
 test("Split Graphite 浏览界面挂载", async () => {
   const app = await open("./App.tsx", WINDOW);
-  await app.waitFor("Mac 本地");
-  await app.waitFor("boox");
-  await app.waitFor("Downloads");
+  await app.waitFor("驴马");
+  await settle(900);
   const texts = app.texts().join("\n");
-  expect(texts).toContain("隐藏项");
-  expect(texts).toContain("修改日期");
+  expect(texts).toContain("单栏");
+  expect(texts).toContain("TC 双栏");
+  if (texts.includes("boox")) {
+    expect(texts).toContain("Mac 本地");
+    expect(texts).toContain("Downloads");
+    expect(texts).toContain("隐藏项");
+    expect(texts).toContain("修改日期");
+  } else {
+    // 没插设备时给出“等待 MTP 设备插入”面板
+    expect(texts).toContain("等待 MTP 设备插入");
+    expect(texts).toContain("重新检测");
+  }
 });
 
-test("布局切换、主题、筛选、键盘选择与进入目录", async () => {
+test("布局切换、主题切换、筛选", async () => {
   const app = await open("./App.tsx", WINDOW);
-  await app.waitFor("boox");
-  await settle();
+  await app.waitFor("驴马");
+  await settle(900);
+  if (!app.texts().join("\n").includes("boox")) {
+    console.log("布局/主题测试跳过：没有连接设备");
+    return;
+  }
 
   const dual = app.layout("id:pane-1");
   await app.press("id:layout-single");
@@ -31,6 +49,8 @@ test("布局切换、主题、筛选、键盘选择与进入目录", async () =>
   await app.press("id:layout-dual");
   await settle();
   console.log("layout widths", JSON.stringify({ dual: dual?.width ?? null, single: single?.width ?? null }));
+  expect(dual?.width).toBe(496);
+  expect(single?.width).toBe(1024);
 
   const darkBg = app.viewStyle("id:root")?.backgroundColor ?? "";
   await app.press("id:theme-toggle");
@@ -41,38 +61,50 @@ test("布局切换、主题、筛选、键盘选择与进入目录", async () =>
   await settle();
   await app.screenshot(`${SHOT_DIR}stage2-macos-dark.png`).catch(() => null);
   console.log("theme bg", JSON.stringify({ darkBg, lightBg }));
+  expect(darkBg).not.toBe(lightBg);
 
   await app.type("id:filter", "epub");
   await settle();
-  const filteredRows = app.texts("id:pane-1");
-  console.log("filter epub", JSON.stringify({ count: filteredRows.length, sample: filteredRows.slice(0, 4) }));
+  console.log("filter epub", JSON.stringify(app.texts("id:pane-1").slice(0, 2)));
   await app.keyboard.press("Escape");
   await settle();
+});
 
-  // 键盘：点设备栏的 Books 目录 Tab（下标 3，真实 BOOX 上为 Books 149）拿到焦点；
-  // 方向键移动选择，回车进入子目录（目录 Tab 行出现 › 标记），⌘↑ 返回；输入框 Esc 清筛选并归还焦点。
-  let keyResult = "跳过（无头运行收不到按键）";
-  try {
-    await app.press("id:dirtab-1-3");
-    await settle();
-    await app.keyboard.press("ArrowDown");
-    await app.waitFor("id:selection-info", { timeout: 1500 });
-    expect(app.texts("id:selection-info")).toContain("已选 1 项");
-    await app.keyboard.press("Enter");
-    await settle();
-    const enteredNested = app.texts("id:pane-1").join("").includes("›");
-    await app.keyboard.press("Meta+ArrowUp");
-    await settle();
-    const backAtTab = !app.texts("id:pane-1").join("").includes("›");
-    await app.type("id:filter", "x");
-    await settle();
-    await app.keyboard.press("Escape");
-    await settle();
-    const filterAfterEsc = app.texts("id:filter").join("");
-    keyResult = `按键生效：选择与回车=${enteredNested}，返回=${backAtTab}，Esc 清筛选=${filterAfterEsc === ""}`;
-  } catch (error) {
-    keyResult = `按键未生效：${String(error).slice(0, 200)}`;
+test("真实设备：键盘选择、进入、返回", async () => {
+  const app = await open("./App.tsx", WINDOW);
+  await app.waitFor("驴马");
+  await settle(900);
+  if (!app.texts().join("\n").includes("boox")) {
+    console.log("键盘测试跳过：没有连接设备");
+    return;
   }
-  console.log("keyboard", keyResult);
-  expect(app.layout("id:pane-0")?.width ?? 0).toBeGreaterThan(0);
+  if (isVirtual(app)) {
+    console.log("键盘测试跳过：虚拟设备模式");
+    return;
+  }
+  // 点设备栏的 Books 目录 Tab（根目录文件夹排序后下标 3），让根视图拿到焦点。
+  await app.press("id:dirtab-1-3");
+  await settle();
+  await app.keyboard.press("ArrowDown");
+  const selected = await app.waitFor("id:selection-info", { timeout: 1500 }).then(() => true, () => false);
+  if (!selected) {
+    console.log("键盘测试跳过：无头运行收不到按键");
+    return;
+  }
+  expect(app.texts("id:selection-info")).toContain("已选 1 项");
+  await app.keyboard.press("Enter");
+  await settle();
+  const enteredNested = app.texts("id:pane-1").join("").includes("›");
+  await app.keyboard.press("Meta+ArrowUp");
+  await settle();
+  const backAtTab = !app.texts("id:pane-1").join("").includes("›");
+  await app.type("id:filter", "x");
+  await settle();
+  await app.keyboard.press("Escape");
+  await settle();
+  const filterAfterEsc = app.texts("id:filter").join("");
+  console.log("keyboard", JSON.stringify({ enteredNested, backAtTab, filterCleared: filterAfterEsc === "" }));
+  expect(enteredNested).toBe(true);
+  expect(backAtTab).toBe(true);
+  expect(filterAfterEsc).toBe("");
 });

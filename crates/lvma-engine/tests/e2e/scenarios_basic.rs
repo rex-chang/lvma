@@ -97,7 +97,7 @@ pub async fn ae2(run_dir: &Path) -> crate::harness::Scenario {
 
 pub async fn ae3(run_dir: &Path) -> crate::harness::Scenario {
     let mut rec = Recorder::new("AE3", "2000 项目录的排序和隐藏项");
-    let mut fixture = Fixture::new(run_dir, "ae3", "ae3-serial");
+    let mut fixture = Fixture::new(run_dir, "ae3", "ae3-serial").watching();
     let internal = fixture.internal().to_path_buf();
     for dir in ["dir2", "dir10", "Dir1"] {
         let _ = std::fs::create_dir_all(internal.join(dir));

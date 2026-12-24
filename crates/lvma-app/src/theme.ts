@@ -1,5 +1,5 @@
 // 主题令牌：深/浅两套中性色 + 四个强调色，数值与 design-demos/lvma-ui-spec.md 一致。
-import { signal } from "nsh";
+import { signal, Storage } from "nsh";
 
 export type ThemeMode = "dark" | "light";
 export type AccentName = "sky" | "emerald" | "amber" | "graphite";
@@ -134,12 +134,33 @@ export function buildTheme(mode: ThemeMode, accentName: AccentName): Theme {
 
 export const theme = signal<Theme>(buildTheme("dark", "sky"));
 
+const THEME_KEY = "lvma.theme";
+const ACCENT_KEY = "lvma.accent";
+const ACCENTS: AccentName[] = ["sky", "emerald", "amber", "graphite"];
+
+/** 启动时读回上次的主题与强调色；读不到或值不认识就用默认（深色 + 冰蓝）。 */
+export async function loadThemePrefs() {
+  try {
+    const mode = await Storage.getItem(THEME_KEY);
+    const accent = await Storage.getItem(ACCENT_KEY);
+    const parsedMode = mode === "light" || mode === "dark" ? mode : null;
+    const parsedAccent = ACCENTS.includes(accent as AccentName) ? (accent as AccentName) : null;
+    if (parsedMode || parsedAccent) {
+      theme.set(buildTheme(parsedMode ?? theme().mode, parsedAccent ?? theme().accentName));
+    }
+  } catch {
+    // 存储不可用时保持默认
+  }
+}
+
 export function setThemeMode(mode: ThemeMode) {
   theme.set(buildTheme(mode, theme().accentName));
+  void Storage.setItem(THEME_KEY, mode).catch(() => {});
 }
 
 export function setAccent(accentName: AccentName) {
   theme.set(buildTheme(theme().mode, accentName));
+  void Storage.setItem(ACCENT_KEY, accentName).catch(() => {});
 }
 
 export function toggleThemeMode() {

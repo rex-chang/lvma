@@ -1,13 +1,16 @@
 // 应用状态与动作：设备、两栏、选择、操作、事件泵、对话框。
 import { signal } from "nsh";
 import { api, errorText, parseFailure } from "./bridge";
+import { loadThemePrefs } from "./theme";
 import { baseName, failureText, formatDeviceTime, formatHostTime, storageLabel } from "./format";
 import type {
   CopyReport,
   DeviceInfo,
+  Diagnostics,
   DeviceKey,
   Entry,
   Event,
+  Failure,
   HomeDir,
   ItemResult,
   MoveReport,
@@ -82,7 +85,7 @@ export type Dialog =
   | { kind: "rename"; value: string; object: ObjectRef; oldName: string }
   | { kind: "delete"; items: Item[] }
   | { kind: "quick-move"; query: string; targets: QuickTarget[]; index: number; loading: boolean }
-  | { kind: "diagnose"; json: string; loading: boolean };
+  | { kind: "diagnose"; json: string; info: Diagnostics | null; loading: boolean; savedPath: string };
 
 export interface AppState {
   layout: "single" | "dual";
@@ -93,8 +96,11 @@ export interface AppState {
   storages: StorageInfo[];
   sessionState: "none" | "connecting" | "ready" | "disconnected";
   sessionReason: string;
+  connectError: Failure | null;
   hostDirs: HomeDir[];
   showHidden: boolean;
+  queueOpen: boolean;
+  dragOver: boolean;
   transfers: TransferRec[];
   conflict: { request_id: number; item: string; existing_name: string; applyAll: boolean } | null;
   dialog: Dialog | null;
@@ -135,8 +141,11 @@ export const S = signal<AppState>({
   storages: [],
   sessionState: "none",
   sessionReason: "",
+  connectError: null,
   hostDirs: [],
   showHidden: false,
+  queueOpen: false,
+  dragOver: false,
   transfers: [],
   conflict: null,
   dialog: null,
@@ -184,6 +193,14 @@ function currentPath(pane: PaneState): string {
 
 function currentObject(pane: PaneState): ObjectRef {
   return { storage_id: pane.storageId, handle: currentHandle(pane) };
+}
+
+export function activeFolderLabel(): string {
+  const st = S();
+  const pane = st.panes[st.activePane];
+  const stack = pane.stack;
+  const name = stack.length > 0 ? stack[stack.length - 1].name : "";
+  return `${volumeLabel(pane.volumeId)}${name ? ` / ${name}` : ""}`;
 }
 
 export function volumeLabel(volumeId: string): string {
@@ -279,8 +296,19 @@ async function loadPane(index: 0 | 1) {
   } catch (e) {
     if (seq !== loadSeq[index]) return;
     const failure = parseFailure(e);
-    patchPane(index, { items: [], loading: false, error: failure ? failureText(failure) : errorText(e) });
+    let text = failure ? failureText(failure) : errorText(e);
+    if (pane.kind === "host" && /Operation not permitted|Permission denied|errno 1\b/i.test(text)) {
+      const path = currentPath(pane);
+      text = `没有权限读取「${baseName(path) || path}」。在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里允许驴马后重试，或切到别的本机目录。`;
+    }
+    patchPane(index, { items: [], loading: false, error: text });
   }
+}
+
+function clearDevicePanes(panes: [PaneState, PaneState]): [PaneState, PaneState] {
+  const cleared = (pane: PaneState): PaneState =>
+    pane.kind === "device" ? { ...pane, items: [], selected: [], cursor: 0, loading: false } : pane;
+  return [cleared(panes[0]), cleared(panes[1])];
 }
 
 async function openHostPane(index: 0 | 1, path: string, name: string) {
@@ -543,14 +571,18 @@ async function setupDevicePane() {
 }
 
 async function connectDevice(device: DeviceInfo) {
-  set({ device, sessionState: "connecting", sessionReason: "" });
+  set({ device, sessionState: "connecting", sessionReason: "", connectError: null });
   try {
     const info: SessionInfo = await api.connect(device.key);
-    set({ storages: info.storages, sessionState: "ready", sessionReason: "" });
+    set({ storages: info.storages, sessionState: "ready", sessionReason: "", connectError: null });
     await setupDevicePane();
   } catch (e) {
     const failure = parseFailure(e);
-    set({ sessionState: "disconnected", sessionReason: failure ? failureText(failure) : errorText(e) });
+    set({
+      sessionState: "disconnected",
+      sessionReason: failure ? failureText(failure) : errorText(e),
+      connectError: failure,
+    });
   }
 }
 
@@ -903,14 +935,89 @@ export async function confirmQuickMove(target?: QuickTarget) {
 }
 
 export async function openDiagnose() {
-  set({ dialog: { kind: "diagnose", json: "", loading: true } });
+  set({ dialog: { kind: "diagnose", json: "", info: null, loading: true, savedPath: "" } });
   try {
     const json = await api.diagnose();
+    let info: Diagnostics | null = null;
+    try {
+      info = JSON.parse(json) as Diagnostics;
+    } catch {
+      info = null;
+    }
     const dialog = S().dialog;
-    if (dialog && dialog.kind === "diagnose") set({ dialog: { ...dialog, json, loading: false } });
+    if (dialog && dialog.kind === "diagnose") {
+      set({ dialog: { ...dialog, json, info, loading: false } });
+    }
   } catch (e) {
     const dialog = S().dialog;
-    if (dialog && dialog.kind === "diagnose") set({ dialog: { ...dialog, json: `诊断失败：${errorText(e)}`, loading: false } });
+    if (dialog && dialog.kind === "diagnose") {
+      set({ dialog: { ...dialog, json: `诊断失败：${errorText(e)}`, loading: false } });
+    }
+  }
+}
+
+export async function exportDiagnostics() {
+  const dialog = S().dialog;
+  if (!dialog || dialog.kind !== "diagnose" || dialog.json === "") return;
+  try {
+    const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+    const path = await api.saveText(`lvma-diagnostics-${stamp}.json`, dialog.json);
+    const current = S().dialog;
+    if (current && current.kind === "diagnose") {
+      set({ dialog: { ...current, savedPath: path } });
+      showToast(`诊断已保存到 ${path}`);
+    }
+  } catch (e) {
+    showToast(errorText(e));
+  }
+}
+
+export function toggleQueue() {
+  set({ queueOpen: !S().queueOpen });
+}
+
+export function cancelAllTransfers() {
+  const ids = S().transfers.map((t) => t.id);
+  for (const id of ids) cancelTransfer(id);
+}
+
+export function setDragOver(value: boolean) {
+  if (S().dragOver !== value) set({ dragOver: value });
+}
+
+/** Finder 拖入：把 file: URI 转成路径，上传到活动栏（必须是设备栏）当前目录。 */
+export async function dropLocalFiles(uris: string[]) {
+  set({ dragOver: false });
+  const s = S();
+  const pane = s.panes[s.activePane];
+  if (pane.kind !== "device") {
+    showToast("请先点一下设备栏，再往窗口里拖文件");
+    return;
+  }
+  const key = deviceKey();
+  if (!key || s.sessionState !== "ready") {
+    showToast("设备未连接");
+    return;
+  }
+  const paths: string[] = [];
+  for (const uri of uris) {
+    try {
+      const url = new URL(uri);
+      if (url.protocol !== "file:") continue;
+      paths.push(decodeURIComponent(url.pathname));
+    } catch {
+      // 不是 URL 的条目跳过
+    }
+  }
+  if (paths.length === 0) {
+    showToast("只支持拖入本机文件");
+    return;
+  }
+  try {
+    const id = await api.upload(key, paths, currentObject(pane), "ask");
+    registerTransfer(id, `拖入 ${paths.length} 项到 ${volumeLabel(pane.volumeId)}`);
+  } catch (e) {
+    showToast(errorText(e));
   }
 }
 
@@ -964,7 +1071,12 @@ function handleEvent(ev: Event) {
       void refreshStorages();
       scheduleReloadDevicePanes();
     } else if (typeof state === "object" && "Disconnected" in state) {
-      set({ sessionState: "disconnected", sessionReason: state.Disconnected.reason });
+      set({
+        sessionState: "disconnected",
+        sessionReason: state.Disconnected.reason,
+        connectError: null,
+        panes: clearDevicePanes(S().panes),
+      });
     } else {
       set({ sessionState: "connecting" });
     }
@@ -1008,6 +1120,7 @@ async function startEventPump() {
 }
 
 export async function init() {
+  void loadThemePrefs();
   void startEventPump();
   let home: HomeDir[] = [];
   try {

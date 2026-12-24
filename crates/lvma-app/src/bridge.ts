@@ -55,6 +55,7 @@ export const api = {
     Lvma.resolveConflict(requestId, choice, applyToAll),
   diagnose: () => Lvma.diagnose(),
   hostList: (path: string) => parse<HostEntry[]>(Lvma.hostList(path)),
+  saveText: (fileName: string, content: string) => parse<string>(Lvma.saveText(fileName, content)),
   homeDirs: () => parse<HomeDir[]>(Lvma.homeDirs()),
   nextEvent: async (): Promise<Event | null> => JSON.parse(await Lvma.nextEvent()) as Event | null,
 };

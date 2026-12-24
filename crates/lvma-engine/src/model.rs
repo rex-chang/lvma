@@ -273,6 +273,15 @@ pub struct TransferReport {
 }
 
 impl DeviceInfo {
+    /// 由已知信息构造：测试的固定设备列表、离线演示用。
+    pub fn new(key: DeviceKey, manufacturer: Option<String>, model: Option<String>) -> Self {
+        Self {
+            key,
+            manufacturer,
+            model,
+        }
+    }
+
     pub(crate) fn from_mtp(info: &MtpDeviceInfo) -> Self {
         Self {
             key: DeviceKey {

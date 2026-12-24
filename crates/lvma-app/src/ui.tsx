@@ -1,12 +1,14 @@
 // Split Graphite 界面组件：顶栏、两栏、中缝、功能条、冲突条、传输条、状态行、对话框。
 // NSH 的响应式是 Solid 式的：组件函数只跑一次，信号必须在 JSX 表达式里读才会跟着变，
 // 所以这里一律用 t()/s() 访问器在 JSX 里取当前主题和状态。
-import { Image, List, Scroll, Text, View, keymap, type InputStyle, type KeyEvent } from "nsh";
+import { Clipboard, Image, List, Scroll, Text, View, keymap, type InputStyle, type KeyEvent } from "nsh";
 import { Input } from "nsh/base";
 import type { JSX } from "nsh/jsx-runtime";
 import {
   S,
+  activeFolderLabel,
   answerConflict,
+  cancelAllTransfers,
   cancelTransfer,
   closeDialog,
   confirmDelete,
@@ -15,6 +17,8 @@ import {
   confirmRename,
   copyFromPane,
   copyToOther,
+  dropLocalFiles,
+  exportDiagnostics,
   filterRef,
   focusRoot,
   moveQuickIndex,
@@ -40,11 +44,14 @@ import {
   toggleSort,
   visibleItems,
   selectPane,
+  setDragOver,
+  toggleQueue,
   type Item,
   type SortKey,
 } from "./state";
 import { handleKey } from "./keys";
-import { clipText, formatBytes, iconUri, kindOf, storageLabel } from "./format";
+import { clipText, failureText, formatBytes, iconUri, kindOf, storageLabel } from "./format";
+import type { Diagnostics, Failure } from "./types";
 import { buildTheme, setAccent, setThemeMode, theme, type AccentName } from "./theme";
 
 const MONO = "Menlo, monospace";
@@ -666,6 +673,40 @@ function FnBar() {
   );
 }
 
+function QueuePanel() {
+  return (
+    <If when={s().queueOpen && s().transfers.length > 0}>
+      <View style={{ backgroundColor: t().surfaceDim, borderTopWidth: 1, borderTopColor: t().border, paddingLeft: 12, paddingRight: 12, paddingTop: 6, paddingBottom: 6, gap: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={{ fontSize: 11, color: t().text2 }}>{`传输队列 · ${s().transfers.length} 项`}</Text>
+          <View style={{ flex: 1 }} />
+          <TextButton label="全部取消" color={t().danger} onPress={cancelAllTransfers} />
+          <TextButton label="收起" color={t().text2} onPress={toggleQueue} />
+        </View>
+        <Each of={s().transfers} key={(rec) => rec.id}>
+          {(rec) => {
+            const p = rec().progress;
+            const ratio = p && p.grand_total_bytes > 0 ? Math.min(1, p.total_bytes / p.grand_total_bytes) : 0;
+            return (
+              <View style={{ height: 24, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Text style={{ width: 150, fontSize: 11, color: t().text2 }}>{clipText(rec().label, 16)}</Text>
+                <Text style={{ flex: 1, fontSize: 11.5, color: t().text }}>{clipText(p ? p.file_name : "", 26)}</Text>
+                <View style={{ width: 120, height: 4, borderRadius: 2, backgroundColor: t().border }}>
+                  <View style={{ width: `${Math.round(ratio * 100)}%`, height: 4, borderRadius: 2, backgroundColor: t().accent }} />
+                </View>
+                <Text style={{ width: 170, fontSize: 10.5, color: t().text3, fontFamily: MONO }}>
+                  {p ? `${formatBytes(p.total_bytes)} / ${formatBytes(p.grand_total_bytes)} · ${formatBytes(p.bytes_per_second)}/s` : "准备中…"}
+                </Text>
+                <TextButton label="取消" color={t().danger} onPress={() => cancelTransfer(rec().id)} />
+              </View>
+            );
+          }}
+        </Each>
+      </View>
+    </If>
+  );
+}
+
 function ConflictButton(props: { label: string; primary?: boolean; onPress: () => void; testID: string }) {
   return (
     <View
@@ -766,6 +807,9 @@ function TransferStrip() {
         }}
       >
         <Text style={{ fontSize: 11, color: t().text2 }}>{`传输 ${s().transfers.length}`}</Text>
+        <View testID="queue-toggle" onPress={toggleQueue} hoverStyle={{ backgroundColor: t().elevHover }} style={{ paddingLeft: 4, paddingRight: 4, borderRadius: 4 }}>
+          <Text style={{ fontSize: 11, color: t().accent }}>{s().queueOpen ? "队列 ▴" : "队列 ▾"}</Text>
+        </View>
         <Text style={{ fontSize: 11.5, color: t().text }}>{transferName()}</Text>
         <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: t().border, overflow: "hidden" }}>
           <View
@@ -918,26 +962,72 @@ function StatePanel(props: { title: string; text: string; action?: string; onAct
   );
 }
 
+function connectPanel(): { title: string; text: string; action: string; onAction: () => void; secondary: string } {
+  const st = s();
+  const failure = st.connectError;
+  const kind = failure ? failure.kind : null;
+  const retry = () => void reconnect();
+  if (kind && typeof kind === "object" && "OccupiedByApp" in kind) {
+    const holder = kind.OccupiedByApp.holder;
+    const who = holder && holder !== "未知" ? holder : "另一个程序";
+    return {
+      title: "设备被别的程序占用",
+      text: `${who} 正在使用这台设备的 MTP 接口。退出它以后点「重试连接」，正在进行的传输不会自动继续。`,
+      action: "重试连接",
+      onAction: retry,
+      secondary: "导出诊断",
+    };
+  }
+  if (kind === "DaemonHoldsDevice") {
+    return {
+      title: "系统守护进程占着设备",
+      text: "macOS 的照相机守护进程 ptpcamerad 独占了这台设备的 MTP 接口。先退出「照片」等应用，或结束 ptpcamerad 后再点「重试连接」；驴马不会替你停用或修改系统进程。",
+      action: "重试连接",
+      onAction: retry,
+      secondary: "导出诊断",
+    };
+  }
+  if (kind === "NotFileTransferMode") {
+    return {
+      title: "设备没在文件传输模式",
+      text: "设备连着，但只提供充电或调试连接。请在设备下拉通知栏点 USB 选项，选择「文件传输」后点下面的按钮。",
+      action: "我已切换，重新检测",
+      onAction: retry,
+      secondary: "导出诊断",
+    };
+  }
+  if (kind === "DeviceAbsent") {
+    return {
+      title: "设备不在了",
+      text: "没找到这台设备。检查数据线或重新插入；插上后会自动重连。",
+      action: "重新检测",
+      onAction: refreshDevices,
+      secondary: "导出诊断",
+    };
+  }
+  return {
+    title: "连接中断",
+    text: `${st.sessionReason || failureTextOrEmpty(failure) || "设备断开了"}。设备重新插上后会自动重连；也可以在设备上确认「文件传输」已打开后点「重试连接」。`,
+    action: "重试连接",
+    onAction: retry,
+    secondary: "导出诊断",
+  };
+}
+
+function failureTextOrEmpty(failure: Failure | null): string {
+  return failure ? failureText(failure) : "";
+}
+
 function ContentArea() {
   return (
     <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
-      <If when={s().sessionState === "disconnected" && !s().device}>
+      <If when={s().sessionState === "disconnected"}>
         <StatePanel
-          title="连接中断"
-          text="设备断开了。设备重新插上后会自动重连；也可以在设备上确认「文件传输」已打开后点重试连接。"
-          action="重试连接"
-          onAction={() => void reconnect()}
-          secondary="导出诊断"
-          onSecondary={() => void openDiagnose()}
-        />
-      </If>
-      <If when={s().sessionState === "disconnected" && s().device}>
-        <StatePanel
-          title="连接中断"
-          text={`${s().sessionReason || "设备断开了"}。设备重新插上后会自动重连；也可以在设备上确认「文件传输」已打开后点重试连接。`}
-          action="重试连接"
-          onAction={() => void reconnect()}
-          secondary="导出诊断"
+          title={connectPanel().title}
+          text={connectPanel().text}
+          action={connectPanel().action}
+          onAction={connectPanel().onAction}
+          secondary={connectPanel().secondary}
           onSecondary={() => void openDiagnose()}
         />
       </If>
@@ -1044,6 +1134,7 @@ function DeleteDialog(props: { items: Item[] }) {
       <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
         <GhostButton label="取消" onPress={closeDialog} />
         <View
+          testID="dialog-delete-confirm"
           onPress={() => void confirmDelete()}
           style={{
             height: 28,
@@ -1128,16 +1219,46 @@ function quickMoveLoading(): boolean {
   return dialog !== null && dialog.kind === "quick-move" && dialog.loading;
 }
 
-function DiagnoseDialog(props: { json: string; loading: boolean }) {
+function verdictText(info: Diagnostics | null): string {
+  if (!info) return "";
+  const v = info.verdict;
+  if (typeof v === "object" && "OccupiedByApp" in v) return `被 ${v.OccupiedByApp.holder} 占用`;
+  if (v === "Ready") return "可以连接";
+  if (v === "NoDevice") return "没有设备";
+  if (v === "NotFileTransferMode") return "设备没在文件传输模式";
+  if (v === "DaemonHoldsDevice") return "ptpcamerad 占着设备";
+  return String(v);
+}
+
+function DiagnoseDialog(props: { json: string; info: Diagnostics | null; loading: boolean; savedPath: string }) {
   return (
     <DialogFrame title="诊断">
-      <Scroll style={{ maxHeight: 300 }}>
-        <Text style={{ fontSize: 11, color: t().text2, fontFamily: MONO, lineHeight: 16 }}>
+      <If when={props.info !== null}>
+        <View style={{ gap: 2 }}>
+          <Text style={{ fontSize: 12, color: t().text }}>{`结论：${verdictText(props.info)}`}</Text>
+          <Text style={{ fontSize: 11, color: t().text2, fontFamily: MONO }}>
+            {`设备 ${props.info?.devices.length ?? 0} 台 · 接口占用者 ${props.info?.mtp_interface_owner ?? "无"} · 守护进程 ${props.info?.daemon.is_running ? "运行中" : "未运行"}`}
+          </Text>
+        </View>
+      </If>
+      <Scroll style={{ maxHeight: 240 }}>
+        <Text testID="diagnose-json" style={{ fontSize: 10.5, color: t().text2, fontFamily: MONO, lineHeight: 15 }}>
           {props.loading ? "正在读取…" : props.json}
         </Text>
       </Scroll>
-      <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-        <GhostButton label="关闭" onPress={closeDialog} />
+      <If when={props.savedPath !== ""}>
+        <Text testID="diagnose-saved" style={{ fontSize: 11, color: t().ok }}>{`已保存：${props.savedPath}`}</Text>
+      </If>
+      <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
+        <GhostButton
+          testID="diagnose-copy"
+          label="复制 JSON"
+          onPress={() => {
+            void Clipboard.writeText(props.json).catch(() => {});
+          }}
+        />
+        <GhostButton testID="diagnose-export" label="导出到 Downloads" onPress={() => void exportDiagnostics()} />
+        <PrimaryButton testID="diagnose-close" label="关闭" onPress={closeDialog} />
       </View>
     </DialogFrame>
   );
@@ -1159,7 +1280,12 @@ function Dialogs() {
         <QuickMoveDialog />
       </If>
       <If when={s().dialog?.kind === "diagnose"}>
-        <DiagnoseDialog json={diagnoseJson()} loading={diagnoseLoading()} />
+        <DiagnoseDialog
+          json={diagnoseJson()}
+          info={diagnoseInfo()}
+          loading={diagnoseLoading()}
+          savedPath={diagnoseSavedPath()}
+        />
       </If>
     </If>
   );
@@ -1191,6 +1317,65 @@ function diagnoseLoading(): boolean {
   return dialog !== null && dialog.kind === "diagnose" && dialog.loading;
 }
 
+function diagnoseInfo(): Diagnostics | null {
+  const dialog = s().dialog;
+  return dialog !== null && dialog.kind === "diagnose" ? dialog.info : null;
+}
+
+function diagnoseSavedPath(): string {
+  const dialog = s().dialog;
+  return dialog !== null && dialog.kind === "diagnose" ? dialog.savedPath : "";
+}
+
+function Toast() {
+  return (
+    <If when={s().toast !== null}>
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: 64, alignItems: "center" }}>
+        <View
+          testID="toast"
+          style={{
+            height: 28,
+            paddingLeft: 12,
+            paddingRight: 12,
+            borderRadius: 6,
+            backgroundColor: t().elev,
+            borderWidth: 1,
+            borderColor: t().borderStrong,
+            justifyContent: "center",
+          }}
+        >
+          <Text style={{ fontSize: 11.5, color: t().text }}>{s().toast ?? ""}</Text>
+        </View>
+      </View>
+    </If>
+  );
+}
+
+function DragOverlay() {
+  return (
+    <If when={s().dragOver}>
+      <View
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: t().accentSoft,
+          borderWidth: 2,
+          borderColor: t().accent,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <View style={{ paddingLeft: 14, paddingRight: 14, paddingTop: 8, paddingBottom: 8, borderRadius: 8, backgroundColor: t().elev, borderWidth: 1, borderColor: t().accent }}>
+          <Text style={{ fontSize: 12.5, color: t().text }}>{`松手上传到 ${activeFolderLabel()}`}</Text>
+        </View>
+      </View>
+    </If>
+  );
+}
+
 // ---------- 根 ----------
 
 export function Root() {
@@ -1204,6 +1389,9 @@ export function Root() {
       focusable
       captureKeys="all"
       onKeyDown={handleKey}
+      onDragEnter={() => setDragOver(true)}
+      onDragLeave={() => setDragOver(false)}
+      onFileDrop={(e) => void dropLocalFiles(e.uris)}
       style={{ flex: 1, backgroundColor: t().winBg, position: "relative" }}
     >
       <TopBar />
@@ -1211,9 +1399,12 @@ export function Root() {
       <If when={s().layout === "dual" && s().sessionState === "ready"}>
         <FnBar />
       </If>
+      <QueuePanel />
       <ConflictStrip />
       <TransferStrip />
       <StatusBar />
+      <Toast />
+      <DragOverlay />
       <Dialogs />
     </View>
   );

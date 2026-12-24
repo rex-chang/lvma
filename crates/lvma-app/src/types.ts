@@ -144,3 +144,43 @@ export type Event =
   | { ConflictRaised: { request_id: number; item: string; existing_name: string } }
   | { ConflictResolved: { request_id: number; choice: string } }
   | { TransferFinished: TransferReport };
+
+export type Verdict =
+  | "NoDevice"
+  | "NotFileTransferMode"
+  | "Ready"
+  | "DaemonHoldsDevice"
+  | { OccupiedByApp: { holder: string } };
+
+export interface DaemonStateInfo {
+  is_running: boolean;
+  runs: number;
+  last_exit_code: number | null;
+}
+
+export interface UsbInterfaceInfo {
+  name: string | null;
+  class: number;
+  subclass: number;
+  protocol: number;
+  owner: string | null;
+}
+
+export interface UsbDeviceInfo {
+  vendor: string | null;
+  product: string | null;
+  vendor_id: number;
+  product_id: number;
+  location_id: string;
+  is_hub: boolean;
+  interfaces: UsbInterfaceInfo[];
+}
+
+export interface Diagnostics {
+  generated_at_unix_ms: number;
+  devices: DeviceInfo[];
+  mtp_interface_owner: string | null;
+  daemon: DaemonStateInfo;
+  usb_devices: UsbDeviceInfo[];
+  verdict: Verdict;
+}

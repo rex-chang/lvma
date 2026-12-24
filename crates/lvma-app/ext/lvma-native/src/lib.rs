@@ -3,20 +3,23 @@
 //! 所有导出返回 JSON 字符串（失败返回错误文本），TS 侧解析后使用；这样引擎的
 //! 对外类型不必在 nshm 里再抄一遍。界面层不直接读写设备或系统进程。
 //!
-//! 测试模式：环境变量 `LVMA_E2E_VIRTUAL=1` 时注册一台虚拟设备（mtp-rs 的
-//! virtual-device），数据目录取 `LVMA_E2E_DATA` 或系统临时目录；系统探针换成
-//! 空快照，不执行任何系统命令。产品模式用 `Engine::new()`。
+//! 测试模式（仅调试构建 `cfg!(debug_assertions)` 生效）：环境变量 `LVMA_E2E_VIRTUAL=1`
+//! 时注册一台虚拟设备（mtp-rs 的 virtual-device），设备列表固定为这一台，数据目录取
+//! `LVMA_E2E_DATA` 或系统临时目录；系统探针换成空快照，不执行任何系统命令，也不碰真机。
+//! `LVMA_E2E_CONNECT_FAULT=occupied|daemon|mode|absent` 让连接按指定失败种类返回，用来
+//! 验证异常状态面板。产品模式（非调试构建）走 `Engine::new()`，忽略这些变量。
 
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use lvma_engine::{
-    ConflictChoice, ConflictPolicy, DeviceKey, Engine, EventReceiver, Failure, ListOptions,
-    ObjectRef, SystemProbe, SystemSnapshot, TransferOptions,
+    ConflictChoice, ConflictPolicy, DeviceInfo, DeviceKey, Engine, EventReceiver, Failure,
+    FailureKind, ListOptions, ObjectRef, SystemProbe, SystemSnapshot, TransferOptions,
 };
 use nsh_core::prelude::*;
 
 const VIRTUAL_ENV: &str = "LVMA_E2E_VIRTUAL";
+const CONNECT_FAULT_ENV: &str = "LVMA_E2E_CONNECT_FAULT";
 const VIRTUAL_DATA_ENV: &str = "LVMA_E2E_DATA";
 const VIRTUAL_SERIAL: &str = "lvma-virtual-001";
 const VIRTUAL_INTERNAL_BYTES: u64 = 64 * 1024 * 1024;
@@ -39,13 +42,40 @@ fn native(registry: &mut Registry) {
 }
 
 static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
-    if std::env::var(VIRTUAL_ENV).as_deref() == Ok("1") {
-        register_virtual_device();
-        Engine::with_probe(Arc::new(QuietProbe))
+    if is_virtual_mode() {
+        let device = register_virtual_device();
+        Engine::with_devices(Arc::new(QuietProbe), vec![device])
     } else {
         Engine::new()
     }
 });
+
+fn is_virtual_mode() -> bool {
+    cfg!(debug_assertions) && std::env::var(VIRTUAL_ENV).as_deref() == Ok("1")
+}
+
+fn virtual_connect_fault() -> Option<Failure> {
+    if !is_virtual_mode() {
+        return None;
+    }
+    let kind = std::env::var(CONNECT_FAULT_ENV).ok()?;
+    let failure = match kind.as_str() {
+        "absent" => Failure::new(FailureKind::DeviceAbsent, "e2e fault: absent"),
+        "mode" => Failure::new(
+            FailureKind::NotFileTransferMode,
+            "e2e fault: not file transfer mode",
+        ),
+        "daemon" => Failure::new(FailureKind::DaemonHoldsDevice, "e2e fault: daemon"),
+        "occupied" => Failure::new(
+            FailureKind::OccupiedByApp {
+                holder: "OpenMTP (pid 50249)".to_string(),
+            },
+            "e2e fault: occupied",
+        ),
+        _ => return None,
+    };
+    Some(failure)
+}
 static RECEIVER: Mutex<Option<EventReceiver>> = Mutex::new(None);
 
 struct QuietProbe;
@@ -60,7 +90,7 @@ fn engine() -> &'static Engine {
     &ENGINE
 }
 
-fn register_virtual_device() {
+fn register_virtual_device() -> DeviceInfo {
     use mtp_rs::virtual_device::{
         VirtualDeviceConfig, VirtualStorageConfig, register_virtual_device,
     };
@@ -99,9 +129,19 @@ fn register_virtual_device() {
                 read_only: false,
             },
         ],
+        // 应用内写操作都走设备命令，不需要目录监听；虚拟设备的监听器在多存储切换时有偶发重扫竞态。
+        watch_backing_dirs: false,
         ..VirtualDeviceConfig::default()
     };
-    let _ = register_virtual_device(&config);
+    let info = register_virtual_device(&config);
+    DeviceInfo::new(
+        DeviceKey {
+            location_id: info.location_id,
+            serial: info.serial_number.clone(),
+        },
+        info.manufacturer.clone(),
+        info.product.clone(),
+    )
 }
 
 /// JavaScript 的 number 只精确到 53 位；USB 位置号是 u64，交给界面时转成字符串。
@@ -168,6 +208,19 @@ fn choice(text: &str) -> Result<ConflictChoice, String> {
     }
 }
 
+fn safe_file_name(name: &str) -> Result<String, String> {
+    let valid = !name.is_empty()
+        && name.len() <= 80
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+    if !valid {
+        return Err(format!("文件名不合法：{name}"));
+    }
+    Ok(name.to_string())
+}
+
 fn transfer_options(policy_text: &str) -> Result<TransferOptions, String> {
     let mut options = TransferOptions::default();
     options.conflict = policy(policy_text)?;
@@ -198,6 +251,9 @@ impl Lvma {
 
     /// 连接设备，返回会话信息（含存储列表）。
     pub async fn connect(location_id: String, serial: Option<String>) -> Result<String, String> {
+        if let Some(fault) = virtual_connect_fault() {
+            return Err(failure(fault));
+        }
         json(
             &engine()
                 .connect(key(&location_id, serial)?)
@@ -235,16 +291,15 @@ impl Lvma {
     ) -> Result<String, String> {
         let mut options = ListOptions::default();
         options.include_hidden = include_hidden;
-        json(
-            &engine()
-                .list(
-                    key(&location_id, serial)?,
-                    object(storage_id, handle),
-                    options,
-                )
-                .await
-                .map_err(failure)?,
-        )
+        let entries = engine()
+            .list(
+                key(&location_id, serial)?,
+                object(storage_id, handle),
+                options,
+            )
+            .await
+            .map_err(failure)?;
+        json(&entries)
     }
 
     /// 新建文件夹，返回新文件夹的引用。
@@ -462,6 +517,17 @@ impl Lvma {
             })
         });
         json(&entries)
+    }
+
+    /// 把文本保存到 ~/Downloads（导出诊断用），返回保存的路径。
+    pub async fn save_text(file_name: String, content: String) -> Result<String, String> {
+        let name = safe_file_name(&file_name)?;
+        let home = std::env::var("HOME").map_err(|_| "没有 HOME 环境变量".to_string())?;
+        let dir = PathBuf::from(home).join("Downloads");
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let path = dir.join(name);
+        std::fs::write(&path, content).map_err(|e| format!("{}: {e}", path.display()))?;
+        json(&path.to_string_lossy().to_string())
     }
 
     /// 本机常用目录（Downloads、Desktop、Documents）。
