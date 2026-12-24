@@ -1,0 +1,74 @@
+# S2 第 0 步正式观察：BOOX 切到文件传输（MTP）重新枚举后、任何程序打开 MTP 接口之前
+# 条件：SwiftMTP 与 OpenMTP 均已退出；设备经用户授权的 `adb shell svc usb setFunctions mtp` 于 13:51:23 前后切到 MTP（sys.usb.state=mtp,adb）；spike 没有执行过 launchctl 或 pkill
+
+## 采样 1  2026-12-24 13:51:38
+### MTP apps
+(end)
+### 设备 USB 形态
+    "idProduct" = 20194
+### ioreg -p IOService -n "MTP@0" -r -w0
+    "bInterfaceProtocol" = 0
+    "locationID" = 1122304
+    "bInterfaceClass" = 255
+    "bInterfaceSubClass" = 255
+### ptpcamerad process
+(end)
+### launchctl print gui/501/com.apple.ptpcamerad
+	active count = 0
+	state = not running
+	runs = 1
+	last exit code = 0
+
+## 采样 2  2026-12-24 13:51:42
+### MTP apps
+(end)
+### 设备 USB 形态
+    "idProduct" = 20194
+### ioreg -p IOService -n "MTP@0" -r -w0
+    "bInterfaceProtocol" = 0
+    "locationID" = 1122304
+    "bInterfaceClass" = 255
+    "bInterfaceSubClass" = 255
+### ptpcamerad process
+(end)
+### launchctl print gui/501/com.apple.ptpcamerad
+	active count = 0
+	state = not running
+	runs = 1
+	last exit code = 0
+
+## 采样 3  2026-12-24 13:51:47
+### MTP apps
+(end)
+### 设备 USB 形态
+    "idProduct" = 20194
+### ioreg -p IOService -n "MTP@0" -r -w0
+    "bInterfaceProtocol" = 0
+    "locationID" = 1122304
+    "bInterfaceClass" = 255
+    "bInterfaceSubClass" = 255
+### ptpcamerad process
+(end)
+### launchctl print gui/501/com.apple.ptpcamerad
+	active count = 0
+	state = not running
+	runs = 1
+	last exit code = 0
+
+## 采样 4  2026-12-24 13:51:51
+### MTP apps
+(end)
+### 设备 USB 形态
+    "idProduct" = 20194
+### ioreg -p IOService -n "MTP@0" -r -w0
+    "bInterfaceProtocol" = 0
+    "locationID" = 1122304
+    "bInterfaceClass" = 255
+    "bInterfaceSubClass" = 255
+### ptpcamerad process
+(end)
+### launchctl print gui/501/com.apple.ptpcamerad
+	active count = 0
+	state = not running
+	runs = 1
+	last exit code = 0

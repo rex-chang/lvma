@@ -1,0 +1,31 @@
+   Compiling lvma-spike-probe v0.0.0 (/Users/<user>/rexob/gits/lvma/.trellis/tasks/12-24-lvma-mtp-app/spike/work/probe-mtp)
+    Finished `release` profile [optimized] target(s) in 1.07s
+     Running `target/release/lvma-spike-probe smoke-virtual /Users/<user>/rexob/gits/lvma/.trellis/tasks/12-24-lvma-mtp-app/spike/work/smoke`
+[ok] list_devices 能发现虚拟设备（共 2 个）
+[ok] open_by_serial（0 ms）
+     设备：lvma Virtual BOOX；能力 upload=true delete=true rename=true move=true copy=true folder=true thumbnails=true events=true
+[ok] storages（3 ms）
+     内部共享存储空间     可用 24.58 GB / 总计 24.59 GB，可写=true
+     boox         可用 126.33 GB / 总计 126.39 GB，可写=true
+[ok] storages 返回 2 个存储
+[ok] 找到 Books 目录（46 ms）
+[ok] 流式列举 Books：2000 项，0.01 GB，258 ms
+[ok] upload 5 MiB 到 boox 根目录（0 ms）
+[ok] get_object_info 回读（0 ms）
+[ok] 回读大小一致（5242880 字节）
+[ok] download 回本机（1 ms）
+[ok] 下载 5242880 字节，SHA-256 一致=true
+[ok] create_folder lvma-spike（0 ms）
+[ok] move_object 移入 lvma-spike（0 ms）
+[ok] 在 lvma-spike 中找到（0 ms）
+[ok] 移入文件夹后原位置消失、目标出现
+[--] 虚拟设备不支持缩略图：device error: NoThumbnailPresent
+[ok] 设备端跨存储 copy_object 成功（5242880 字节）
+[ok] delete 跨存储副本（0 ms）
+[ok] 取消返回用时 0 ms（首块 65524 字节）
+[ok] 取消后再次列目录（0 ms）
+     取消后 boox 根目录 3 项
+[ok] delete lvma-upload.bin（0 ms）
+[ok] delete lvma-spike（0 ms）
+[ok] 清理后 boox 根目录只剩夹具自带的两项（实际 ["cancel-target.bin", "incoming"]）
+临时目录已删除：true

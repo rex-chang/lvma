@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>驴马 lvma · 方向 2：检视工作台（Inspector Bench）</title>
+<style>
+  :root {
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --canvas: #dde1e7;
+    --win-bg: #f6f7f9;
+    --surface: #ffffff;
+    --rail: #f1f3f6;
+    --chrome: #eceef2;
+    --text: #111827;
+    --text-2: #4b5563;
+    --text-3: #6b7280;
+    --border: #d8dce3;
+    --border-soft: #e6e9ef;
+    --accent: #1d4ed8;
+    --accent-soft: rgba(29, 78, 216, 0.10);
+    --accent-border: rgba(29, 78, 216, 0.35);
+    --sel-bg: #e0ebff;
+    --hover-bg: #f3f5f8;
+    --warn: #b45309;
+    --warn-bg: #fef7e6;
+    --warn-border: #f3d28f;
+    --danger: #b91c1c;
+    --ok: #15803d;
+    --seg-book: #2563eb;
+    --seg-media: #0d9488;
+    --seg-other: #94a3b8;
+    --shadow-win: 0 1px 0 rgba(0,0,0,0.08), 0 24px 60px -16px rgba(15, 23, 42, 0.30), 0 0 0 1px rgba(0,0,0,0.14);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--canvas);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    padding: 22px 24px 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  .stage-bar {
+    width: 1024px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    font-size: 12px;
+    color: #374151;
+  }
+  .stage-title { display: flex; align-items: baseline; gap: 10px; }
+  .stage-title strong { font-size: 14px; font-weight: 600; color: #111827; }
+  .seg-ctrl {
+    display: inline-flex;
+    background: rgba(255,255,255,0.75);
+    border: 1px solid rgba(0,0,0,0.12);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg-ctrl button {
+    font: inherit;
+    font-size: 12px;
+    border: 0;
+    background: transparent;
+    color: #374151;
+    padding: 4px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .seg-ctrl button.active { background: #111827; color: #fff; font-weight: 500; }
+
+  /* 1024x640 Window */
+  .window {
+    width: 1024px;
+    height: 640px;
+    background: var(--win-bg);
+    border-radius: 11px;
+    overflow: hidden;
+    box-shadow: var(--shadow-win);
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Compact macOS Toolbar */
+  .toolbar {
+    height: 38px;
+    flex: none;
+    background: var(--chrome);
+    border-bottom: 1px solid var(--border);
+    padding: 0 12px 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    user-select: none;
+  }
+  .traffic { display: flex; gap: 7px; }
+  .traffic i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .traffic i:nth-child(1) { background: #ff5f57; }
+  .traffic i:nth-child(2) { background: #febc2e; }
+  .traffic i:nth-child(3) { background: #28c840; }
+
+  .dev-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(255,255,255,0.7);
+    border: 1px solid var(--border);
+  }
+  .dev-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: #16a34a; }
+  .window[data-state="occupied"] .dev-badge .dot,
+  .window[data-state="mode"] .dev-badge .dot { background: #d97706; }
+  .window[data-state="gone"] .dev-badge .dot { background: #9ca3af; }
+
+  .tb-path {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12.5px;
+    color: var(--text-2);
+    margin-left: 4px;
+  }
+  .tb-path .cur { color: var(--text); font-weight: 600; }
+  .tb-path .sep { color: #9ca3af; }
+
+  .tb-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .search-input {
+    height: 24px;
+    width: 175px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    padding: 0 8px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--text);
+    outline: none;
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .btn {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #f9fafb; border-color: #9ca3af; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #1e40af; }
+  .btn.danger { color: var(--danger); }
+  .btn.danger:hover { background: #fef2f2; border-color: #fca5a5; }
+
+  /* Top Segmented Storage Capacity Strip (macOS Disk Utility precision) */
+  .storage-strip {
+    height: 54px;
+    flex: none;
+    background: #f3f5f8;
+    border-bottom: 1px solid var(--border);
+    padding: 7px 12px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .vol-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    cursor: pointer;
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+  .vol-card:hover { border-color: #9ca3af; }
+  .vol-card.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  .vol-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .vol-name { font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+  .vol-tag {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .vol-card:not(.active) .vol-tag { display: none; }
+  .vol-nums { font-size: 11px; color: var(--text-2); }
+  .vol-nums strong { color: var(--text); font-weight: 600; }
+
+  .seg-bar {
+    height: 6px;
+    border-radius: 3px;
+    background: #e5e7eb;
+    overflow: hidden;
+    display: flex;
+    gap: 1px;
+  }
+  .seg-bar span { display: block; height: 100%; }
+
+  /* Workspace: Left File Table + Right Contextual Inspector / Transfer Bench */
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+  .list-pane {
+    flex: 1;
+    min-width: 0;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+  }
+  .list-toolbar {
+    height: 30px;
+    flex: none;
+    background: #fafbfc;
+    border-bottom: 1px solid var(--border-soft);
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--text-3);
+  }
+  .list-mini-acts { display: flex; gap: 4px; }
+  .mini-link {
+    border: 0;
+    background: transparent;
+    font: inherit;
+    font-size: 11.5px;
+    color: var(--text-2);
+    padding: 2px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .mini-link:hover { background: #e5e7eb; color: var(--text); }
+
+  .col-head {
+    height: 24px;
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(240px, 1fr) 76px 76px 132px;
+    align-items: center;
+    padding: 0 12px;
+    background: #f8f9fb;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-3);
+  }
+  .col-head span:nth-child(2) { text-align: right; }
+
+  .rows { flex: 1; overflow-y: auto; }
+  .row {
+    height: 26px;
+    display: grid;
+    grid-template-columns: minmax(240px, 1fr) 76px 76px 132px;
+    align-items: center;
+    padding: 0 12px;
+    font-size: 12.5px;
+    border-bottom: 1px solid #f3f4f6;
+    user-select: none;
+    cursor: default;
+  }
+  .row:hover { background: var(--hover-bg); }
+  .row.selected { background: var(--sel-bg); }
+  .r-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .r-name span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.folder .r-name span { font-weight: 500; }
+  .r-size { text-align: right; font-size: 11.5px; color: var(--text-2); }
+  .r-kind { font-size: 11.5px; color: var(--text-3); }
+  .r-date { font-size: 11.5px; color: var(--text-3); }
+
+  /* Right Inspector & Action Bench (268px) */
+  .inspector {
+    width: 268px;
+    flex: none;
+    background: var(--rail);
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+    gap: 10px;
+    overflow-y: auto;
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 11px;
+  }
+  .panel-h {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-3);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Live Transfer Panel in Inspector */
+  .tx-panel { display: none; border-color: var(--accent-border); }
+  .window[data-state="transfer"] .tx-panel,
+  .window[data-state="conflict"] .tx-panel { display: block; }
+  .tx-name { font-size: 12px; font-weight: 600; line-height: 1.35; margin-bottom: 4px; word-break: break-all; }
+  .tx-meta { font-size: 11px; color: var(--text-2); margin-bottom: 6px; }
+  .tx-bar { height: 5px; border-radius: 3px; background: #e5e7eb; overflow: hidden; margin-bottom: 8px; }
+  .tx-bar i { display: block; height: 100%; width: 65%; background: var(--accent); }
+  .tx-foot { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--text-3); }
+
+  /* Inline Conflict Card inside Inspector */
+  .conflict-card {
+    display: none;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    border-radius: 7px;
+    padding: 9px 10px;
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: #78350f;
+  }
+  .window[data-state="conflict"] .conflict-card { display: block; }
+  .conflict-card strong { display: block; margin-bottom: 3px; color: #451a03; }
+  .conflict-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 8px 0 6px; }
+  .conflict-btns button {
+    font: inherit;
+    font-size: 11px;
+    padding: 4px 0;
+    border-radius: 5px;
+    border: 1px solid #d97706;
+    background: #fff;
+    color: #92400e;
+    cursor: pointer;
+  }
+  .conflict-btns button.p { background: #b45309; color: #fff; border-color: #b45309; font-weight: 500; }
+
+  /* Selection Inspector Card */
+  .sel-title { font-size: 12.5px; font-weight: 600; line-height: 1.4; margin-bottom: 8px; word-break: break-word; }
+  .kv { display: grid; grid-template-columns: 58px 1fr; row-gap: 4px; font-size: 11.5px; margin-bottom: 10px; }
+  .kv dt { color: var(--text-3); }
+  .kv dd { color: var(--text); text-align: right; }
+  .act-stack { display: flex; flex-direction: column; gap: 5px; }
+  .act-stack .btn { width: 100%; justify-content: center; height: 27px; }
+  .act-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+
+  /* Finder Drop Well */
+  .drop-well {
+    margin-top: auto;
+    border: 1.5px dashed #b8c0cc;
+    border-radius: 8px;
+    padding: 12px 10px;
+    text-align: center;
+    background: rgba(255,255,255,0.55);
+    color: var(--text-2);
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+  .drop-well b { display: block; color: var(--text); font-size: 12px; margin-bottom: 2px; }
+  .drop-well .dest { font-size: 11px; color: var(--accent); margin-top: 4px; display: block; }
+
+  /* Error Overlay */
+  .err-view {
+    display: none;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    background: var(--win-bg);
+  }
+  .window[data-state="occupied"] .workspace,
+  .window[data-state="mode"] .workspace,
+  .window[data-state="gone"] .workspace,
+  .window[data-state="occupied"] .storage-strip,
+  .window[data-state="mode"] .storage-strip,
+  .window[data-state="gone"] .storage-strip { display: none; }
+  .window[data-state="occupied"] .err-view,
+  .window[data-state="mode"] .err-view,
+  .window[data-state="gone"] .err-view { display: flex; }
+
+  .err-box {
+    display: none;
+    width: 450px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 22px 24px;
+  }
+  .window[data-state="occupied"] .err-box.is-occupied,
+  .window[data-state="mode"] .err-box.is-mode,
+  .window[data-state="gone"] .err-box.is-gone { display: block; }
+  .err-box h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .err-box p { font-size: 13px; color: var(--text-2); line-height: 1.55; margin-bottom: 16px; }
+  .err-acts { display: flex; gap: 8px; }
+
+  /* Footer */
+  .statusbar {
+    height: 25px;
+    flex: none;
+    background: var(--chrome);
+    border-top: 1px solid var(--border);
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-3);
+  }
+
+  .ic { width: 14px; height: 14px; flex: none; }
+  .ic-folder { color: #2563eb; }
+  .ic-epub { color: #0f766e; }
+  .ic-pdf { color: #c2410c; }
+  .ic-mobi { color: #4f46e5; }
+
+  .notes {
+    width: 1024px;
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    font-size: 12px;
+    color: #374151;
+  }
+  .note-box {
+    background: rgba(255,255,255,0.75);
+    border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 8px;
+    padding: 10px 12px;
+    line-height: 1.5;
+  }
+  .note-box b { display: block; color: #111827; margin-bottom: 3px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-folder" viewBox="0 0 16 16"><path fill="currentColor" d="M1.5 3.5A1.5 1.5 0 0 1 3 2h3.1c.4 0 .8.2 1.1.5l.8.9c.2.2.5.3.8.3H13A1.5 1.5 0 0 1 14.5 5.2v7.3A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5V3.5Z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M3.5 2h6l3 3v9h-9V2Z"/><path fill="none" stroke="currentColor" stroke-width="1.3" d="M9.5 2v3h3"/></symbol>
+</svg>
+
+<div class="stage-bar">
+  <div class="stage-title">
+    <strong>方向 2 · 检视工作台（Inspector Bench）</strong>
+    <span>顶部分段容量条 + 右侧上下文检视/投放/传输舱 · 1024×640</span>
+  </div>
+  <div class="seg-ctrl" id="state-ctrl">
+    <button class="active" data-s="normal">正常浏览</button>
+    <button data-s="transfer">传输中</button>
+    <button data-s="conflict">同名冲突</button>
+    <button data-s="occupied">接口被占</button>
+    <button data-s="mode">未开传输</button>
+    <button data-s="gone">已断开</button>
+  </div>
+</div>
+
+<div class="window" id="win" data-state="normal">
+  <div class="toolbar">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <div class="dev-badge"><span class="dot"></span>ONYX Leaf3</div>
+    <div class="tb-path" id="tb-path">
+      <span>boox</span><span class="sep">›</span><span class="cur">Books</span>
+    </div>
+    <div class="tb-right">
+      <input class="search-input" id="search" type="text" placeholder="搜索当前目录…">
+      <button class="btn" id="btn-new">新建文件夹</button>
+      <button class="btn">诊断</button>
+    </div>
+  </div>
+
+  <!-- Segmented Storage Capacity Strip -->
+  <div class="storage-strip" id="storage-strip">
+    <div class="vol-card" data-vol="internal">
+      <div class="vol-row">
+        <span class="vol-name">内部共享存储空间 <span class="vol-tag">当前</span></span>
+        <span class="vol-nums mono">可用 <strong>6.6 GB</strong> / 24.6 GB</span>
+      </div>
+      <div class="seg-bar" title="已用 18.0 GB（73%）">
+        <span style="width:38%;background:var(--seg-book)"></span>
+        <span style="width:16%;background:var(--seg-media)"></span>
+        <span style="width:19%;background:var(--seg-other)"></span>
+      </div>
+    </div>
+    <div class="vol-card active" data-vol="boox">
+      <div class="vol-row">
+        <span class="vol-name">boox <span class="vol-tag">当前</span></span>
+        <span class="vol-nums mono">可用 <strong>104.7 GB</strong> / 126.4 GB</span>
+      </div>
+      <div class="seg-bar" title="已用 21.7 GB（17%）">
+        <span style="width:13%;background:var(--seg-book)"></span>
+        <span style="width:2.5%;background:var(--seg-media)"></span>
+        <span style="width:1.5%;background:var(--seg-other)"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <div class="list-pane">
+      <div class="list-toolbar">
+        <span class="mono" id="list-count">16 项 · 按名称升序</span>
+        <div class="list-mini-acts">
+          <button class="mini-link">返回上级 ⌘↑</button>
+          <button class="mini-link">显示隐藏文件</button>
+        </div>
+      </div>
+      <div class="col-head">
+        <span>名称 ▲</span>
+        <span>大小</span>
+        <span>类型</span>
+        <span>修改日期</span>
+      </div>
+      <div class="rows" id="rows"></div>
+    </div>
+
+    <!-- Contextual Inspector + Transfer Bench -->
+    <aside class="inspector">
+      <!-- Live Transfer & Conflict -->
+      <div class="panel tx-panel">
+        <div class="panel-h">
+          <span>传输队列</span>
+          <span class="mono" style="color:var(--accent)">1 / 3 · 8.4 MB/s</span>
+        </div>
+        <div class="tx-name">《诡秘之主》爱潜水的乌贼【丹青制作】v2.0.epub</div>
+        <div class="tx-meta mono">Mac → boox/Books · 12.4 / 19.0 MB</div>
+        <div class="tx-bar"><i></i></div>
+        <div class="tx-foot">
+          <span>剩余约 1 秒</span>
+          <button class="mini-link" style="color:var(--danger)" id="btn-cancel">取消传输</button>
+        </div>
+
+        <div class="conflict-card">
+          <strong>同名文件已存在</strong>
+          <span>《科学的广告》.pdf（8.1 MB）</span>
+          <div class="conflict-btns">
+            <button class="p" data-resolve>保留两者</button>
+            <button data-resolve>覆盖</button>
+            <button data-resolve>跳过</button>
+          </div>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer">
+            <input type="checkbox" checked> 本次传输都按此处理
+          </label>
+        </div>
+      </div>
+
+      <!-- Selection Inspector -->
+      <div class="panel">
+        <div class="panel-h">
+          <span>所选项目</span>
+          <span class="mono" id="ins-kind">EPUB</span>
+        </div>
+        <div class="sel-title" id="ins-name">《诡秘之主》爱潜水的乌贼【丹青制作】v2.0.epub</div>
+        <dl class="kv">
+          <dt>大小</dt><dd class="mono" id="ins-size">19.0 MB</dd>
+          <dt>位置</dt><dd class="mono" id="ins-loc">boox/Books</dd>
+          <dt>修改时间</dt><dd class="mono" id="ins-date">2025-09-26 09:50</dd>
+        </dl>
+        <div class="act-stack">
+          <button class="btn primary" id="btn-export">导出到 Mac…</button>
+          <button class="btn" id="btn-cross-move">移至「内部存储」…</button>
+          <div class="act-pair">
+            <button class="btn">重命名</button>
+            <button class="btn danger">删除</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Finder Drop Well -->
+      <div class="drop-well">
+        <b>从 Finder 拖入文件或文件夹</b>
+        松手即开始流式传输（支持 &gt;4 GB）
+        <span class="dest mono" id="drop-dest">落点：boox/Books</span>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Error View -->
+  <div class="err-view">
+    <div class="err-box is-occupied">
+      <h3>设备接口正被 OpenMTP 占用</h3>
+      <p>ONYX Leaf3 的 MTP 接口当前由 OpenMTP（pid 50249）独占。同一时间仅允许一个应用访问设备，退出对方后点击重试即可恢复。</p>
+      <div class="err-acts">
+        <button class="btn primary" data-recover>重试连接</button>
+        <button class="btn">导出诊断 JSON</button>
+      </div>
+    </div>
+    <div class="err-box is-mode">
+      <h3>未检测到 MTP 文件传输接口</h3>
+      <p>ONYX Leaf3 已通过 USB 连接，但当前为 ADB / 仅充电模式。请在设备上打开「文件传输（MTP）」后点击重新检测。</p>
+      <div class="err-acts">
+        <button class="btn primary" data-recover>重新检测</button>
+        <button class="btn">导出诊断 JSON</button>
+      </div>
+    </div>
+    <div class="err-box is-gone">
+      <h3>ONYX Leaf3 已断开</h3>
+      <p>设备在传输期间断开（拔线或锁屏）。重新插入 USB 后会自动重连，未完成的传输已安全中止。</p>
+      <div class="err-acts">
+        <button class="btn primary" data-recover>模拟重新接入</button>
+        <button class="btn">导出诊断 JSON</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="statusbar">
+    <span class="mono" id="stat-l">boox/Books · 16 项 · 已选 1 项</span>
+    <span class="mono">↑↓ 选择 · ⏎ 打开 · ⌘M 移动 · ⌘⇧N 新建 · ⌘⌫ 删除</span>
+  </div>
+</div>
+
+<div class="notes">
+  <div class="note-box">
+    <b>顶部分段容量条</b>
+    借鉴 macOS 磁盘工具的精密感：两个存储并排在最显眼的位置，既能一眼看穿容量余量，又是直接切换存储的实体卡片。
+  </div>
+  <div class="note-box">
+    <b>浏览与行动分离</b>
+    左边专心找文件，右边 268px 固定承载「选中详情 + 一键导出/跨卷移动 + Finder 投放井 + 传输队列与冲突卡」，绝不弹窗打断。
+  </div>
+  <div class="note-box">
+    <b>明确的 Finder 拖入落点</b>
+    右侧常驻的投放井实时标出当前目标目录（如 boox/Books），从 Finder 拖文件进来时心里完全有底。
+  </div>
+</div>
+
+<script>
+const DATA = {
+  boox: {
+    path: ["boox", "Books"],
+    other: "内部共享存储空间",
+    items: [
+      { folder: true, name: "金融", size: "—", kind: "文件夹", date: "2025-09-26 09:50" },
+      { folder: true, name: "漫画", size: "—", kind: "文件夹", date: "2025-11-02 21:14" },
+      { folder: true, name: "杂说", size: "—", kind: "文件夹", date: "2025-12-01 23:40" },
+      { folder: true, name: "杂志", size: "—", kind: "文件夹", date: "2025-10-08 18:27" },
+      { ext: "epub", name: "《诡秘之主》爱潜水的乌贼【丹青制作】v2.0.epub", size: "19.0 MB", kind: "EPUB", date: "2025-09-26 09:50", sel: true },
+      { ext: "pdf", name: "《复盘高手》.pdf", size: "12.4 MB", kind: "PDF", date: "2025-09-26 09:50" },
+      { ext: "pdf", name: "《科学的广告》.pdf", size: "8.1 MB", kind: "PDF", date: "2025-06-12 14:31" },
+      { ext: "pdf", name: "《免费续杯要喝吗：72 个生活》.pdf", size: "6.8 MB", kind: "PDF", date: "2025-04-03 19:05" },
+      { ext: "epub", name: "《明克街13号》.epub", size: "21.3 MB", kind: "EPUB", date: "2025-10-19 22:48" },
+      { ext: "pdf", name: "《读书》杂志 1979–2008_.pdf", size: "15.6 MB", kind: "PDF", date: "2025-03-22 08:16" },
+      { ext: "epub", name: "《收获文学榜中短篇小说》.epub", size: "9.7 MB", kind: "EPUB", date: "2025-11-28 07:52" },
+      { ext: "epub", name: "1Q84 BOOK1_村上春树.epub", size: "11.2 MB", kind: "EPUB", date: "2025-07-14 16:20" },
+      { ext: "mobi", name: "13·67 - Chen Hao Ji.mobi", size: "14.9 MB", kind: "MOBI", date: "2025-05-09 12:04" },
+      { ext: "epub", name: "《司马翎武侠全集》上部_(司马翎).epub", size: "18.4 MB", kind: "EPUB", date: "2025-02-18 21:33" },
+      { ext: "pdf", name: "《思维突破》.pdf", size: "7.3 MB", kind: "PDF", date: "2025-08-30 11:47" },
+      { ext: "epub", name: "白色绵羊里的黑色绵羊_双雪涛.epub", size: "5.4 MB", kind: "EPUB", date: "2025-12-14 20:09" }
+    ]
+  },
+  internal: {
+    path: ["内部共享存储空间", "Download"],
+    other: "boox",
+    items: [
+      { folder: true, name: "DCIM", size: "—", kind: "文件夹", date: "2025-12-10 11:20" },
+      { folder: true, name: "Books", size: "—", kind: "文件夹", date: "2025-12-18 19:02" },
+      { ext: "pdf", name: "BOOX_Leaf3_固件更新说明_v3.5.4.pdf", size: "4.2 MB", kind: "PDF", date: "2025-12-21 15:40", sel: true },
+      { ext: "epub", name: "临时待归档_设计心理学4.epub", size: "14.1 MB", kind: "EPUB", date: "2025-12-22 21:08" },
+      { ext: "pdf", name: "2026_季度阅读清单扫描版.pdf", size: "38.5 MB", kind: "PDF", date: "2025-12-23 09:11" }
+    ]
+  }
+};
+
+let currentVol = "boox";
+const win = document.getElementById("win");
+const rowsEl = document.getElementById("rows");
+const searchEl = document.getElementById("search");
+
+function render() {
+  const vol = DATA[currentVol];
+  const q = searchEl.value.trim().toLowerCase();
+  const list = vol.items.filter(it => !q || it.name.toLowerCase().includes(q));
+  const loc = vol.path.join("/");
+  document.getElementById("tb-path").innerHTML = `<span>${vol.path[0]}</span><span class="sep">›</span><span class="cur">${vol.path[1]}</span>`;
+  document.getElementById("list-count").textContent = `${list.length} 项 · 按名称升序`;
+  document.getElementById("drop-dest").textContent = `落点：${loc}`;
+  document.getElementById("btn-cross-move").textContent = `移至「${vol.other}」…`;
+
+  rowsEl.innerHTML = list.map((it, idx) => {
+    const ic = it.folder ? `<svg class="ic ic-folder"><use href="#i-folder"/></svg>` : `<svg class="ic ic-${it.ext}"><use href="#i-doc"/></svg>`;
+    return `<div class="row ${it.folder ? 'folder' : ''} ${it.sel ? 'selected' : ''}" data-idx="${idx}">
+      <div class="r-name">${ic}<span>${it.name}</span></div>
+      <div class="r-size mono">${it.size}</div>
+      <div class="r-kind">${it.kind}</div>
+      <div class="r-date mono">${it.date}</div>
+    </div>`;
+  }).join("");
+
+  const active = list.find(i => i.sel) || list[0];
+  if (active) {
+    document.getElementById("ins-kind").textContent = active.kind;
+    document.getElementById("ins-name").textContent = active.name;
+    document.getElementById("ins-size").textContent = active.size;
+    document.getElementById("ins-loc").textContent = loc;
+    document.getElementById("ins-date").textContent = active.date;
+  }
+  document.getElementById("stat-l").textContent = `${loc} · ${list.length} 项 · 已选 ${list.filter(i=>i.sel).length} 项`;
+}
+
+rowsEl.addEventListener("click", (e) => {
+  const row = e.target.closest(".row");
+  if (!row) return;
+  const vol = DATA[currentVol];
+  vol.items.forEach(i => i.sel = false);
+  const q = searchEl.value.trim().toLowerCase();
+  const list = vol.items.filter(it => !q || it.name.toLowerCase().includes(q));
+  const target = list[Number(row.dataset.idx)];
+  if (target) target.sel = true;
+  render();
+});
+
+document.getElementById("storage-strip").addEventListener("click", (e) => {
+  const card = e.target.closest(".vol-card");
+  if (!card) return;
+  document.querySelectorAll(".vol-card").forEach(c => c.classList.remove("active"));
+  card.classList.add("active");
+  currentVol = card.dataset.vol;
+  render();
+});
+
+function setState(s) {
+  win.dataset.state = s;
+  document.querySelectorAll("#state-ctrl button").forEach(b => b.classList.toggle("active", b.dataset.s === s));
+}
+document.getElementById("state-ctrl").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-s]");
+  if (b) setState(b.dataset.s);
+});
+document.querySelectorAll("[data-resolve]").forEach(b => b.addEventListener("click", () => setState("transfer")));
+document.querySelectorAll("[data-recover]").forEach(b => b.addEventListener("click", () => setState("normal")));
+document.getElementById("btn-cancel").addEventListener("click", () => setState("normal"));
+document.getElementById("btn-export").addEventListener("click", () => setState("transfer"));
+document.getElementById("btn-cross-move").addEventListener("click", () => setState("transfer"));
+searchEl.addEventListener("input", render);
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+gui/501/com.apple.ptpcamerad = {
+	active count = 0
+	path = /System/Library/LaunchAgents/com.apple.ptpcamerad.plist
+	type = LaunchAgent
+	state = not running
+
+	program = /usr/libexec/ptpcamerad
+	arguments = {
+		/usr/libexec/ptpcamerad
+	}
+
+	inherited environment = {
+		SSH_AUTH_SOCK => /var/run/com.apple.launchd.Cq2lDV08hJ/Listeners
+	}
+
+	default environment = {
+		PATH => /usr/bin:/bin:/usr/sbin:/sbin
+	}
+
+	environment = {
+		OSLogRateLimit => 64
+		MallocSpaceEfficient => 1
+		XPC_SERVICE_NAME => com.apple.ptpcamerad
+	}
+
+	domain = gui/501 [100021]
+	asid = 100021
+	minimum runtime = 10
+	base minimum runtime = 10
+	exit timeout = 5
+	runs = 1
+	last exit code = 0
+
+	endpoints = {
+		"com.apple.ptpcamerad" = {
+			port = 0x13e3f3
+			active = 0
+			managed = 1
+			reset = 0
+			hide = 0
+			watching = 1
+		}
+	}
+
+	resource coalition = {
+		ID = 25671
+		type = resource
+		state = active
+		active count = 1
+		name = com.apple.ptpcamerad
+	}
+
+	jetsam coalition = {
+		ID = 25672
+		type = jetsam
+		state = active
+		active count = 1
+		name = com.apple.ptpcamerad
+	}
+
+	spawn type = adaptive (6)
+	jetsam priority = 40
+	jetsam memory limit (active, soft) = 100 MB
+	jetsam memory limit (inactive, hard) = 15 MB
+	jetsamproperties category = daemon
+	jetsam thread limit = 32
+	cpumon = default
+	exponential throttling grace limit = 10
+	sanitizer flags = 0x0
+
+	properties = supports transactions | supports pressured exit | inferred program | system service | exponential throttling | tle system
+}

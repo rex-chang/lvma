@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>驴马 · 方向 A「台账」</title>
+<style>
+  :root {
+    --paper: #f2f4f1;
+    --rail: #ecefe9;
+    --ink: #17211c;
+    --muted: #5f6b63;
+    --faint: #8a948c;
+    --line: #d3dad2;
+    --line-soft: #e1e6df;
+    --accent: #1e6b57;
+    --accent-soft: #d9e8e0;
+    --rust: #a8492a;
+    --rust-soft: #f3e2d9;
+    --amber: #9a6a12;
+    --pdf: #b5482e;
+    --epub: #2f7a5c;
+    --mobi: #5a5f9e;
+    --folder: #8a7a4a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #dfe2de; }
+  body {
+    font-family: -apple-system, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    padding: 40px 32px 64px;
+  }
+  .page { width: 1024px; margin: 0 auto; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+  /* 窗口 */
+  .win {
+    width: 1024px; height: 640px; background: var(--paper);
+    border-radius: 10px; overflow: hidden;
+    box-shadow: 0 1px 0 rgba(0,0,0,.18), 0 18px 48px -12px rgba(20,30,24,.45), 0 0 0 1px rgba(20,30,24,.22);
+    display: flex; flex-direction: column;
+  }
+  .titlebar {
+    height: 30px; flex: none; display: flex; align-items: center; padding: 0 12px;
+    background: #e6e9e4; border-bottom: 1px solid var(--line);
+    position: relative;
+  }
+  .lights { display: flex; gap: 7px; }
+  .lights i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #f0645a; }
+  .lights i:nth-child(2) { background: #f0bd4f; }
+  .lights i:nth-child(3) { background: #5fc45a; }
+  .title { position: absolute; left: 0; right: 0; text-align: center; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: #2a352f; }
+  .tb-right { margin-left: auto; display: flex; align-items: center; gap: 10px; position: relative; z-index: 1; }
+  .conn { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+  .conn i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .tb-btn { font-size: 11px; color: var(--muted); background: none; border: 0; padding: 2px 4px; font-family: inherit; }
+
+  /* 存储条 */
+  .storages { display: flex; flex: none; border-bottom: 1px solid var(--line); background: #f6f8f5; }
+  .storage {
+    flex: 1; padding: 8px 14px 7px; position: relative; cursor: default;
+    border-right: 1px solid var(--line-soft);
+  }
+  .storage:last-child { border-right: 0; }
+  .storage .row1 { display: flex; align-items: baseline; gap: 8px; }
+  .storage .name { font-size: 12.5px; font-weight: 600; }
+  .storage .cap { margin-left: auto; font-size: 11px; color: var(--muted); }
+  .storage .cap b { color: var(--ink); font-weight: 600; }
+  .storage .bar { height: 3px; margin-top: 6px; background: var(--line); border-radius: 1px; overflow: hidden; }
+  .storage .bar i { display: block; height: 100%; background: #7d8a80; }
+  .storage.is-current { background: #eef4ef; }
+  .storage.is-current::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); }
+  .storage.is-current .name { color: var(--accent); }
+  .storage.is-current .bar i { background: var(--accent); }
+
+  /* 工具栏 */
+  .toolbar {
+    flex: none; height: 32px; display: flex; align-items: center; gap: 6px;
+    padding: 0 10px 0 12px; border-bottom: 1px solid var(--line-soft); background: #f4f6f3;
+  }
+  .crumbs { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); min-width: 0; }
+  .crumbs .sep { color: #a9b2aa; }
+  .crumbs .cur { color: var(--ink); font-weight: 600; }
+  .crumbs .count { color: var(--faint); font-size: 11px; margin-left: 6px; }
+  .actions { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+  .btn {
+    font: inherit; font-size: 11.5px; color: #33403a; background: none; border: 1px solid transparent;
+    padding: 2px 7px; border-radius: 4px; line-height: 18px;
+  }
+  .btn:hover { background: #e4eae4; }
+  .btn.danger { color: var(--rust); }
+  .divider { width: 1px; height: 14px; background: var(--line); margin: 0 4px; }
+
+  /* 主体 */
+  .body { flex: 1; display: flex; min-height: 0; }
+  .listpane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .cols {
+    flex: none; display: grid; grid-template-columns: 1fr 74px 104px; gap: 0;
+    padding: 0 14px 0 12px; height: 22px; align-items: center;
+    font-size: 10.5px; color: var(--faint); border-bottom: 1px solid var(--line-soft);
+    letter-spacing: .02em;
+  }
+  .cols span:nth-child(2) { text-align: right; }
+  .cols span:nth-child(3) { text-align: right; padding-right: 2px; }
+  .rows { flex: 1; overflow: hidden; }
+  .row {
+    display: grid; grid-template-columns: 18px 1fr 74px 104px; align-items: center;
+    height: 24px; padding: 0 14px 0 8px; font-size: 12px; position: relative;
+    white-space: nowrap;
+  }
+  .row .ico { width: 13px; height: 13px; display: block; }
+  .row .nm { overflow: hidden; text-overflow: ellipsis; }
+  .row .sz { text-align: right; font-size: 11px; color: var(--muted); padding-right: 4px; }
+  .row .dt { text-align: right; font-size: 10.5px; color: var(--faint); }
+  .row:nth-child(even) { background: #f5f7f4; }
+  .row.sel { background: var(--accent-soft) !important; }
+  .row.sel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+  .row.sel .nm { font-weight: 600; }
+  .row.folder .nm { font-weight: 500; }
+  .ico.folder { color: var(--folder); }
+  .ico.pdf { color: var(--pdf); }
+  .ico.epub { color: var(--epub); }
+  .ico.mobi { color: var(--mobi); }
+
+  /* 运单栏 */
+  .rail {
+    width: 276px; flex: none; border-left: 1px solid var(--line); background: var(--rail);
+    display: flex; flex-direction: column;
+  }
+  .rail-head { padding: 8px 12px 6px; border-bottom: 1px solid var(--line-soft); }
+  .rail-head .t { display: flex; align-items: baseline; gap: 6px; }
+  .rail-head .t b { font-size: 12px; font-weight: 600; }
+  .rail-head .t span { font-size: 10.5px; color: var(--faint); }
+  .rail-head .t .total { margin-left: auto; font-size: 10.5px; color: var(--muted); }
+  .rail-head .bar { height: 3px; background: var(--line); margin-top: 6px; border-radius: 1px; overflow: hidden; }
+  .rail-head .bar i { display: block; height: 100%; width: 62%; background: var(--accent); }
+  .ship { padding: 8px 12px 9px; border-bottom: 1px solid var(--line-soft); }
+  .ship .n { font-size: 11.5px; font-weight: 500; display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+  .ship .n > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ship .n .dir { font-size: 9.5px; color: var(--faint); flex: none; }
+  .ship .n .x { margin-left: auto; color: var(--faint); font-size: 13px; line-height: 1; flex: none; }
+  .ship .meta { display: flex; align-items: baseline; margin-top: 3px; font-size: 10px; color: var(--muted); }
+  .ship .meta .sp { margin-left: auto; }
+  .ship .bar { height: 3px; background: var(--line); margin-top: 5px; border-radius: 1px; overflow: hidden; }
+  .ship .bar i { display: block; height: 100%; background: var(--accent); }
+  .ship .bar i.wait { background: #b9c3ba; width: 0; }
+  .ship.conflict { background: var(--rust-soft); }
+  .ship.conflict .meta { color: var(--rust); }
+  .ship .choices { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+  .choice {
+    font: inherit; font-size: 10.5px; line-height: 16px; padding: 1px 7px; border-radius: 3px;
+    border: 1px solid #c8b6ac; background: #fbf3ee; color: #5c3a2c;
+  }
+  .choice.first { border-color: var(--rust); color: var(--rust); font-weight: 600; }
+  .remember { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 10px; color: var(--muted); }
+  .remember i { width: 9px; height: 9px; border: 1px solid #9aa59c; border-radius: 2px; display: inline-block; background: #fff; }
+  .rail-foot { margin-top: auto; padding: 8px 12px; font-size: 10px; color: var(--faint); border-top: 1px solid var(--line-soft); line-height: 1.5; }
+
+  /* 状态栏 */
+  .status {
+    flex: none; height: 22px; display: flex; align-items: center; gap: 12px;
+    padding: 0 12px; border-top: 1px solid var(--line); background: #eef1ec;
+    font-size: 10.5px; color: var(--muted);
+  }
+  .status .keys { display: flex; gap: 10px; white-space: nowrap; overflow: hidden; }
+  .status kbd { font-family: ui-monospace, "SF Mono", monospace; font-size: 9.5px; color: #3c4842; background: #fbfcfa; border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; }
+  .status .right { margin-left: auto; white-space: nowrap; }
+
+  /* 说明 */
+  .notes { margin-top: 26px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 22px; color: #33403a; }
+  .notes h2 { font-size: 13px; margin-bottom: 6px; color: #17211c; }
+  .notes p, .notes li { font-size: 12px; line-height: 1.6; color: #46524b; }
+  .notes ul { padding-left: 16px; }
+  .card { background: #f7f8f6; border: 1px solid #cdd4cc; border-radius: 8px; padding: 14px 16px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-folder" viewBox="0 0 16 16"><path fill="currentColor" d="M1.6 3.2h4.3l1.5 1.6h7V13H1.6z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 16 16"><path fill="currentColor" d="M3.4 1.5h6.2l3 3V14.5H3.4z"/><path fill="#fff" d="M9.2 1.8v3h3z" opacity=".85"/></symbol>
+</svg>
+
+<div class="page">
+<div class="win" id="win">
+  <div class="titlebar">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="title">驴马 — ONYX Leaf3</div>
+    <div class="tb-right">
+      <span class="conn"><i></i>已连接</span>
+      <button class="tb-btn">诊断…</button>
+    </div>
+  </div>
+
+  <div class="storages">
+    <div class="storage">
+      <div class="row1">
+        <span class="name">内部共享存储空间</span>
+        <span class="cap mono"><b>6.6 GB</b> 可用 · 共 24.6 GB</span>
+      </div>
+      <div class="bar"><i style="width:73%"></i></div>
+    </div>
+    <div class="storage is-current">
+      <div class="row1">
+        <span class="name">boox</span>
+        <span class="cap mono"><b>104.7 GB</b> 可用 · 共 126.4 GB</span>
+      </div>
+      <div class="bar"><i style="width:17%"></i></div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="crumbs">
+      <span>boox</span><span class="sep">/</span><span class="cur">Books</span>
+      <span class="count mono">149 项</span>
+    </div>
+    <div class="actions">
+      <button class="btn">新建文件夹</button>
+      <button class="btn">重命名</button>
+      <button class="btn">移动…</button>
+      <span class="divider"></span>
+      <button class="btn danger">删除</button>
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="listpane">
+      <div class="cols"><span>名称</span><span>大小</span><span>修改日期</span></div>
+      <div class="rows">
+        <div class="row folder"><svg class="ico folder"><use href="#i-folder"/></svg><span class="nm">金融</span><span class="sz mono">—</span><span class="dt mono">2025-09-26 09:50</span></div>
+        <div class="row folder"><svg class="ico folder"><use href="#i-folder"/></svg><span class="nm">漫画</span><span class="sz mono">—</span><span class="dt mono">2025-11-02 21:14</span></div>
+        <div class="row folder"><svg class="ico folder"><use href="#i-folder"/></svg><span class="nm">蟹</span><span class="sz mono">—</span><span class="dt mono">2025-08-17 10:02</span></div>
+        <div class="row folder"><svg class="ico folder"><use href="#i-folder"/></svg><span class="nm">杂说</span><span class="sz mono">—</span><span class="dt mono">2025-12-01 23:40</span></div>
+        <div class="row folder"><svg class="ico folder"><use href="#i-folder"/></svg><span class="nm">杂志</span><span class="sz mono">—</span><span class="dt mono">2025-10-08 18:27</span></div>
+        <div class="row sel"><svg class="ico epub"><use href="#i-doc"/></svg><span class="nm">《诡秘之主》爱潜水的乌贼【丹青制作】v2.0.epub</span><span class="sz mono">19.0 MB</span><span class="dt mono">2025-09-26 09:50</span></div>
+        <div class="row"><svg class="ico pdf"><use href="#i-doc"/></svg><span class="nm">《复盘高手》.pdf</span><span class="sz mono">12.4 MB</span><span class="dt mono">2025-09-26 09:50</span></div>
+        <div class="row"><svg class="ico pdf"><use href="#i-doc"/></svg><span class="nm">《科学的广告》.pdf</span><span class="sz mono">8.1 MB</span><span class="dt mono">2025-06-12 14:31</span></div>
+        <div class="row"><svg class="ico pdf"><use href="#i-doc"/></svg><span class="nm">《免费续杯要喝吗：72 个生活》.pdf</span><span class="sz mono">6.8 MB</span><span class="dt mono">2025-04-03 19:05</span></div>
+        <div class="row"><svg class="ico epub"><use href="#i-doc"/></svg><span class="nm">《明克街13号》.epub</span><span class="sz mono">21.3 MB</span><span class="dt mono">2025-10-19 22:48</span></div>
+        <div class="row"><svg class="ico pdf"><use href="#i-doc"/></svg><span class="nm">《读书》杂志 1979–2008_.pdf</span><span class="sz mono">15.6 MB</span><span class="dt mono">2025-03-22 08:16</span></div>
+        <div class="row"><svg class="ico epub"><use href="#i-doc"/></svg><span class="nm">《收获文学榜中短篇小说》.epub</span><span class="sz mono">9.7 MB</span><span class="dt mono">2025-11-28 07:52</span></div>
+        <div class="row"><svg class="ico epub"><use href="#i-doc"/></svg><span class="nm">1Q84 BOOK1_村上春树.epub</span><span class="sz mono">11.2 MB</span><span class="dt mono">2025-07-14 16:20</span></div>
+        <div class="row"><svg class="ico mobi"><use href="#i-doc"/></svg><span class="nm">13·67 - Chen Hao Ji.mobi</span><span class="sz mono">14.9 MB</span><span class="dt mono">2025-05-09 12:04</span></div>
+        <div class="row"><svg class="ico epub"><use href="#i-doc"/></svg><span class="nm">13.67_陈浩基.epub</span><span class="sz mono">10.6 MB</span><span class="dt mono">2025-05-09 12:02</span></div>
+        <div class="row"><svg class="ico epub"><use href="#i-doc"/></svg><span class="nm">《司马翎武侠全集》上部_(司马翎).epub</span><span class="sz mono">18.4 MB</span><span class="dt mono">2025-02-18 21:33</span></div>
+        <div class="row"><svg class="ico pdf"><use href="#i-doc"/></svg><span class="nm">《思维突破》.pdf</span><span class="sz mono">7.3 MB</span><span class="dt mono">2025-08-30 11:47</span></div>
+        <div class="row"><svg class="ico epub"><use href="#i-doc"/></svg><span class="nm">白色绵羊里的黑色绵羊_双雪涛.epub</span><span class="sz mono">5.4 MB</span><span class="dt mono">2025-12-14 20:09</span></div>
+        <div class="row"><svg class="ico epub"><use href="#i-doc"/></svg><span class="nm">大明最后一个狠人_大明第一.epub</span><span class="sz mono">16.1 MB</span><span class="dt mono">2025-09-02 13:26</span></div>
+        <div class="row"><svg class="ico mobi"><use href="#i-doc"/></svg><span class="nm">基督山伯爵_大仲马.mobi</span><span class="sz mono">22.7 MB</span><span class="dt mono">2025-01-25 09:58</span></div>
+      </div>
+    </div>
+
+    <aside class="rail">
+      <div class="rail-head">
+        <div class="t"><b>运单</b><span>3 项</span><span class="total mono">62% · 8.2 MB/s</span></div>
+        <div class="bar"><i></i></div>
+      </div>
+
+      <div class="ship">
+        <div class="n"><span class="dir">→ 设备</span><span>《诡秘之主》爱潜水的乌贼【丹青制作】v2.0.epub</span><span class="x">×</span></div>
+        <div class="meta mono"><span>12.4 / 19.0 MB</span><span class="sp">8.2 MB/s</span></div>
+        <div class="bar"><i style="width:65%"></i></div>
+      </div>
+
+      <div class="ship conflict">
+        <div class="n"><span class="dir">→ 设备</span><span>《科学的广告》.pdf</span></div>
+        <div class="meta"><span>同名文件已存在（8.1 MB）</span></div>
+        <div class="choices">
+          <button class="choice first">保留两者</button>
+          <button class="choice">覆盖</button>
+          <button class="choice">跳过</button>
+        </div>
+        <div class="remember"><i></i>本次都对同名文件这样处理</div>
+      </div>
+
+      <div class="ship">
+        <div class="n"><span class="dir">← Mac</span><span>1Q84 BOOK1_村上春树.epub</span><span class="x">×</span></div>
+        <div class="meta mono"><span>11.2 / 11.2 MB</span><span class="sp">完成</span></div>
+        <div class="bar"><i style="width:100%;background:#7d8a80"></i></div>
+      </div>
+
+      <div class="rail-foot">从 Finder 拖入文件即开始传输；拖到文件夹上放入该文件夹。</div>
+    </aside>
+  </div>
+
+  <div class="status">
+    <div class="keys">
+      <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+      <span><kbd>⏎</kbd> 打开</span>
+      <span><kbd>⌘↑</kbd> 上级</span>
+      <span><kbd>⌘⇧N</kbd> 新建文件夹</span>
+      <span><kbd>⌘D</kbd> 诊断</span>
+    </div>
+    <div class="right mono">已选 1 项 · 共 149 项</div>
+  </div>
+</div>
+
+<div class="notes">
+  <div class="card">
+    <h2>方向 A「台账」</h2>
+    <p>浅色纸面，信息像一份工单：顶部两条存储直接平铺并带容量条；中间是 24 点高的密排表格；右侧固定一栏「运单」承载传输和同名询问；底部一条键盘提示。</p>
+  </div>
+  <div class="card">
+    <h2>交互与键盘</h2>
+    <ul>
+      <li>点存储名切换；<kbd>⌘1</kbd>/<kbd>⌘2</kbd> 直选存储。</li>
+      <li>同名询问就地出现在运单里，不需要弹窗；可勾「本次都这样」。</li>
+      <li>移动用工具栏「移动…」或把条目拖到文件夹上；键盘 <kbd>⌘M</kbd> 打开目标选择。</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2>适合与代价</h2>
+    <ul>
+      <li>适合：以搬运文件为主、希望一眼看清进度和冲突。</li>
+      <li>代价：运单栏占 276 像素，列表名称列在长书名时会被截断；视觉偏朴素。</li>
+    </ul>
+  </div>
+</div>
+</div>
+</body>
+</html>

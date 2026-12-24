@@ -1,0 +1,6 @@
+{"file": ".trellis/tasks/12-24-lvma-engine/design.md", "reason": "引擎的架构、对外契约、关键流程和编码约定（第 8 节）"}
+{"file": ".trellis/tasks/12-24-lvma-mtp-app/design.md", "reason": "父任务的架构与决策 D1–D11：引擎与界面分离、跨存储移动、恢复保障"}
+{"file": ".trellis/tasks/12-24-lvma-mtp-app/research/2026-12-24-tech-scan.md", "reason": "mtp-rs 与 Native Shell 的调研结论和来源"}
+{"file": ".trellis/tasks/12-24-lvma-mtp-app/spike/S1-report.md", "reason": "BOOX 真机事实：能力位、两个存储、目录规模、USB 模式会变"}
+{"file": ".trellis/tasks/12-24-lvma-mtp-app/spike/S3-report.md", "reason": "BOOX 上传、下载、移入文件夹、重命名、删除的实测；设备被别的程序占着时的报错"}
+{"file": ".trellis/tasks/12-24-lvma-mtp-app/spike/S2-report.md", "reason": "守护进程在 BOOX 上不认领设备；机制 B 的调用是 nusb Device::reset"}

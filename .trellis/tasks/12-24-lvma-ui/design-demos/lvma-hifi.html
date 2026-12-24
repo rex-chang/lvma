@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>驴马 · 高保真（参考 Finder 的结构，可切换配色）</title>
+<style>
+  :root {
+    --font: -apple-system, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --accent: #0a6cff;
+    --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+    --accent-line: color-mix(in srgb, var(--accent) 55%, transparent);
+    --win: #f2f3f5; --sidebar: #e9ebee; --content: #ffffff;
+    --text: #1d1d1f; --muted: #6e6e73; --faint: #8e8e93;
+    --line: #d6d8dc; --line-soft: #e8e9ec; --hover: rgba(0,0,0,.05);
+    --field: #ffffff; --field-line: #d0d2d7;
+    --warm: #8a3f12; --warm-bg: #fdf0e6; --warm-line: #efcdb4;
+    --danger: #c2362b;
+    --pdf: #c2412e; --epub: #1f8a5b; --mobi: #5a5f9e; --folder: #5aa3e8;
+    --shadow: 0 1px 0 rgba(0,0,0,.14), 0 18px 48px -12px rgba(0,0,0,.38), 0 0 0 1px rgba(0,0,0,.18);
+  }
+  body[data-theme="dark"] {
+    --win: #2c2d31; --sidebar: #252629; --content: #1e1f22;
+    --text: #f2f2f4; --muted: #a1a4ab; --faint: #7c7f87;
+    --line: #3c3e44; --line-soft: #2f3136; --hover: rgba(255,255,255,.06);
+    --field: #1b1c1f; --field-line: #40434a;
+    --warm: #f0c3a0; --warm-bg: #33261c; --warm-line: #5c4230;
+    --danger: #f07167;
+    --pdf: #e0796a; --epub: #6fbf95; --mobi: #9a9fe6; --folder: #7db4ea;
+    --shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 24px 60px -16px rgba(0,0,0,.85), 0 0 0 1px #3a3c42;
+  }
+  body[data-theme="dark"] { --accent-soft: color-mix(in srgb, var(--accent) 24%, transparent); }
+  body[data-accent="green"] { --accent: #1f8a5b; }
+  body[data-accent="orange"] { --accent: #c8551e; }
+  body[data-accent="purple"] { --accent: #6e56cf; }
+  body[data-accent="graphite"] { --accent: #5f6b7a; }
+  body[data-theme="dark"][data-accent="green"] { --accent: #3fb37f; }
+  body[data-theme="dark"][data-accent="orange"] { --accent: #e07a45; }
+  body[data-theme="dark"][data-accent="purple"] { --accent: #9b87f5; }
+  body[data-theme="dark"][data-accent="graphite"] { --accent: #8b98a8; }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #d9dce1; }
+  body[data-theme="dark"] { background: #0e0f11; }
+  body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: antialiased; padding: 26px 28px 60px; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .board { width: 1024px; margin: 0 auto; }
+
+  /* 板上的控制条 */
+  .controls { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; font-size: 12px; color: #4a4f57; }
+  body[data-theme="dark"] .controls { color: #a1a4ab; }
+  .controls .grp { display: flex; align-items: center; gap: 4px; background: rgba(255,255,255,.55); border: 1px solid rgba(0,0,0,.12); border-radius: 7px; padding: 2px; }
+  body[data-theme="dark"] .controls .grp { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.14); }
+  .controls button { font: inherit; font-size: 11.5px; color: inherit; background: none; border: 0; padding: 3px 9px; border-radius: 5px; line-height: 16px; }
+  .controls button.on { background: var(--accent); color: #fff; font-weight: 600; }
+  .controls .dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
+  .controls .dot.on { border-color: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+  .controls .label { opacity: .8; }
+  .controls select { font: inherit; font-size: 11.5px; padding: 3px 6px; border-radius: 5px; border: 1px solid rgba(0,0,0,.18); background: #fff; color: #1d1d1f; }
+  body[data-theme="dark"] .controls select { background: #22242a; color: #e6e9ed; border-color: #3c3e44; }
+
+  /* 窗口 */
+  .win {
+    width: 1024px; height: 640px; background: var(--content); border-radius: 10px; overflow: hidden;
+    box-shadow: var(--shadow); display: flex; flex-direction: column;
+  }
+  .toolbar {
+    height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 14px;
+    background: var(--win); border-bottom: 1px solid var(--line); position: relative;
+  }
+  .lights { display: flex; gap: 7px; margin-right: 4px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #ff5f57; }
+  .lights i:nth-child(2) { background: #febc2e; }
+  .lights i:nth-child(3) { background: #28c840; }
+  .nav { display: flex; gap: 2px; }
+  .icon-btn {
+    width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+    border: 0; background: none; border-radius: 5px; color: var(--muted);
+  }
+  .icon-btn:hover { background: var(--hover); }
+  .icon-btn.off { opacity: .35; }
+  .seg { display: flex; background: var(--line-soft); border-radius: 6px; padding: 1px; gap: 1px; }
+  .seg button { font: inherit; font-size: 11px; border: 0; background: none; color: var(--muted); padding: 3px 8px; border-radius: 5px; line-height: 16px; display: inline-flex; align-items: center; gap: 4px; }
+  .seg button.on { background: var(--content); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .title { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
+  .title b { display: block; font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+  .title span { display: block; font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+  .tb-right { margin-left: auto; display: flex; align-items: center; gap: 2px; position: relative; z-index: 1; }
+  .tb-btn {
+    font: inherit; font-size: 11.5px; color: var(--text); background: none; border: 0; border-radius: 5px;
+    padding: 4px 7px; line-height: 16px; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .tb-btn:hover { background: var(--hover); }
+  .tb-btn.danger { color: var(--danger); }
+  .tb-btn .badge { font-size: 10px; line-height: 14px; padding: 0 4px; border-radius: 7px; background: var(--accent); color: #fff; font-weight: 600; }
+  .tb-div { width: 1px; height: 18px; background: var(--line); margin: 0 5px; }
+  .search {
+    display: flex; align-items: center; gap: 5px; height: 26px; width: 150px; padding: 0 8px;
+    background: var(--field); border: 1px solid var(--field-line); border-radius: 6px; color: var(--faint); font-size: 11.5px;
+  }
+  .search svg { flex: none; opacity: .7; }
+
+  /* 主体 */
+  .body { flex: 1; display: flex; min-height: 0; }
+  .sidebar {
+    width: 196px; flex: none; background: var(--sidebar); border-right: 1px solid var(--line);
+    padding: 8px 8px 6px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .side-label { font-size: 10.5px; color: var(--faint); padding: 6px 8px 3px; font-weight: 600; }
+  .device-row { display: flex; align-items: center; gap: 6px; padding: 3px 8px 4px; font-size: 12px; font-weight: 600; }
+  .device-row i { width: 7px; height: 7px; border-radius: 50%; background: var(--epub); flex: none; }
+  .storage {
+    padding: 5px 8px 6px; border-radius: 6px; margin: 0 0 1px;
+  }
+  .storage .r1 { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .storage .r2 { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  .storage .r2 .bar { flex: 1; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--text) 14%, transparent); overflow: hidden; }
+  .storage .r2 .bar i { display: block; height: 100%; background: color-mix(in srgb, var(--text) 45%, transparent); }
+  .storage .r2 .cap { flex: none; font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+  .storage.sel { background: var(--accent); color: #fff; }
+  .storage.sel .r2 .cap { color: rgba(255,255,255,.88); }
+  .storage.sel .r2 .bar { background: rgba(255,255,255,.28); }
+  .storage.sel .r2 .bar i { background: #fff; }
+  .side-item { display: flex; align-items: center; gap: 7px; padding: 4px 8px; font-size: 12px; border-radius: 6px; color: var(--text); }
+  .side-item .n { margin-left: auto; font-size: 10px; color: var(--muted); }
+  .side-item.on { background: var(--accent-soft); }
+  .side-item svg { color: var(--muted); }
+  .side-item.on svg { color: var(--accent); }
+  .side-foot { margin-top: auto; padding: 6px 8px 4px; font-size: 10px; color: var(--faint); line-height: 1.5; }
+
+  /* 内容区 */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--content); }
+  .list-head {
+    height: 26px; flex: none; display: grid; grid-template-columns: 1fr 78px 68px 116px; align-items: center;
+    padding: 0 12px 0 10px; border-bottom: 1px solid var(--line); font-size: 10.5px; color: var(--muted);
+    background: var(--content);
+  }
+  .list-head span:nth-child(2), .list-head span:nth-child(3), .list-head span:nth-child(4) { text-align: right; padding-left: 8px; border-left: 1px solid var(--line-soft); }
+  .list-head span:nth-child(1) { display: flex; align-items: center; gap: 4px; }
+  .list-head .sort { font-size: 8px; opacity: .7; }
+  .rows { flex: 1; min-height: 0; overflow: hidden; }
+  .row {
+    display: grid; grid-template-columns: 1fr 78px 68px 116px; align-items: center; height: 24px;
+    padding: 0 12px 0 10px; font-size: 12px; white-space: nowrap;
+  }
+  .row .c1 { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .row .c1 svg { flex: none; width: 15px; height: 15px; }
+  .row .nm { overflow: hidden; text-overflow: ellipsis; }
+  .row .sz, .row .ty, .row .dt { text-align: right; font-size: 11px; color: var(--muted); padding-left: 8px; overflow: hidden; text-overflow: ellipsis; }
+  .row .dt { font-size: 10.5px; }
+  .row.folder .nm { font-weight: 500; }
+  .row.sel { background: var(--accent); color: #fff; }
+  .row.sel .sz, .row.sel .ty, .row.sel .dt { color: rgba(255,255,255,.88); }
+  .row.sel svg { color: #fff; }
+  .ic-pdf { color: var(--pdf); } .ic-epub { color: var(--epub); } .ic-mobi { color: var(--mobi); } .ic-folder { color: var(--folder); }
+
+  /* 同名询问条 */
+  .conflict {
+    flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 11.5px;
+    background: var(--warm-bg); border-top: 1px solid var(--warm-line); color: var(--warm);
+  }
+  .conflict .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .conflict .btns { margin-left: auto; display: flex; gap: 4px; flex: none; }
+  .conflict button { font: inherit; font-size: 11px; line-height: 18px; padding: 1px 8px; border-radius: 5px; border: 1px solid var(--warm-line); background: transparent; color: var(--warm); }
+  .conflict button.first { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .conflict .remember { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); margin-left: 4px; flex: none; }
+  .conflict .remember i { width: 10px; height: 10px; border: 1px solid var(--muted); border-radius: 2px; display: inline-block; }
+
+  /* 传输条 */
+  .transfer { flex: none; height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--win); border-top: 1px solid var(--line); font-size: 11.5px; }
+  .transfer .label { color: var(--muted); font-size: 11px; flex: none; }
+  .transfer .job { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+  .transfer .job .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .transfer .job .meta { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .transfer .job .bar { width: 90px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 16%, transparent); overflow: hidden; flex: none; }
+  .transfer .job .bar i { display: block; height: 100%; background: var(--accent); }
+  .transfer .job .x { color: var(--faint); font-size: 13px; line-height: 1; }
+  .transfer .more { color: var(--accent); font-size: 11px; white-space: nowrap; }
+
+  /* 路径栏 */
+  .pathbar { flex: none; height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--win); font-size: 10.5px; color: var(--muted); }
+  .pathbar .path { display: flex; align-items: center; gap: 4px; }
+  .pathbar .path .sep { opacity: .5; }
+  .pathbar .path .cur { color: var(--text); font-weight: 500; }
+  .pathbar .stat { margin-left: auto; white-space: nowrap; }
+
+  /* 状态面板（连接异常） */
+  .state-panel { flex: 1; display: none; align-items: center; justify-content: center; padding: 24px; }
+  .state-panel .box { max-width: 460px; text-align: center; }
+  .state-panel .glyph { width: 44px; height: 44px; margin: 0 auto 12px; color: var(--muted); }
+  .state-panel h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .state-panel p { font-size: 12px; line-height: 1.65; color: var(--muted); margin-bottom: 14px; }
+  .state-panel .actions { display: flex; gap: 8px; justify-content: center; }
+  .state-panel .primary { font: inherit; font-size: 12px; padding: 5px 14px; border-radius: 6px; border: 0; background: var(--accent); color: #fff; font-weight: 600; }
+  .state-panel .secondary { font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--text); }
+  .state-panel .diag { margin-top: 12px; font-size: 10.5px; color: var(--faint); }
+  body[data-state="connected"] .state-panel { display: none; }
+  body[data-state="connected"] .main { display: flex; }
+  body:not([data-state="connected"]) .main { display: none; }
+  body:not([data-state="connected"]) .state-panel { display: flex; }
+  body:not([data-state="connected"]) .transfer, body:not([data-state="connected"]) .conflict, body:not([data-state="connected"]) .pathbar { display: none; }
+  .sp-occupied, .sp-mode, .sp-gone { display: none; }
+  body[data-state="occupied"] .sp-occupied { display: block; }
+  body[data-state="mode"] .sp-mode { display: block; }
+  body[data-state="gone"] .sp-gone { display: block; }
+  body[data-state="occupied"] .device-row i, body[data-state="gone"] .device-row i { background: var(--danger); }
+  body[data-state="mode"] .device-row i { background: var(--faint); }
+
+  /* 说明 */
+  .specs { margin-top: 22px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; color: #3d424a; }
+  body[data-theme="dark"] .specs { color: #a1a4ab; }
+  .spec { background: rgba(255,255,255,.6); border: 1px solid rgba(0,0,0,.1); border-radius: 8px; padding: 12px 14px; }
+  body[data-theme="dark"] .spec { background: #181a1e; border-color: #2f3136; }
+  .spec h4 { font-size: 12px; margin-bottom: 6px; color: var(--text); }
+  .spec p, .spec li { font-size: 11.5px; line-height: 1.65; }
+  .spec ul { padding-left: 15px; }
+  .swatches { display: flex; gap: 6px; margin-top: 8px; }
+  .swatches i { width: 22px; height: 22px; border-radius: 5px; border: 1px solid rgba(0,0,0,.15); display: block; }
+</style>
+</head>
+<body data-theme="light" data-accent="blue" data-state="connected">
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-folder" viewBox="0 0 16 16"><path fill="currentColor" d="M1.6 3.2h4.3l1.5 1.6h7V13H1.6z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 16 16"><path fill="currentColor" d="M3.4 1.5h6.2l3 3V14.5H3.4z"/><path fill="#fff" d="M9.2 1.8v3h3z" opacity=".8"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M10 3.5 5.5 8l4.5 4.5"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M6 3.5 10.5 8 6 12.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M2.5 4h11M2.5 8h11M2.5 12h11"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" d="M2.5 2.5h4.2v4.2H2.5zm6.8 0h4.2v4.2H9.3zm-6.8 6.8h4.2v4.2H2.5zm6.8 0h4.2v4.2H9.3z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="m10.2 10.2 3 3"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" d="M9 1.8 3.6 9h4l-.6 5.2L12.4 7h-4z"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M8 1.8 14.6 13.6H1.4z"/><path stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M8 6.2v3.6M8 11.6v.2"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M6 2v3.2M10 2v3.2M4 5.2h8v2.6a4 4 0 0 1-8 0zM8 11.8V14"/></symbol>
+</svg>
+
+<div class="board">
+  <div class="controls">
+    <span class="label">配色</span>
+    <div class="grp" id="theme">
+      <button data-v="light" class="on">浅色</button>
+      <button data-v="dark">深色</button>
+    </div>
+    <div class="grp" id="accent">
+      <button class="dot on" data-v="blue" style="background:#0a6cff" title="蓝"></button>
+      <button class="dot" data-v="green" style="background:#1f8a5b" title="绿"></button>
+      <button class="dot" data-v="orange" style="background:#c8551e" title="橙"></button>
+      <button class="dot" data-v="purple" style="background:#6e56cf" title="紫"></button>
+      <button class="dot" data-v="graphite" style="background:#5f6b7a" title="石墨"></button>
+    </div>
+    <span class="label">状态</span>
+    <select id="state">
+      <option value="connected">已连接</option>
+      <option value="occupied">接口被别的程序占用</option>
+      <option value="mode">设备不在文件传输模式</option>
+      <option value="gone">设备已断开</option>
+    </select>
+  </div>
+
+  <div class="win" id="win">
+    <div class="toolbar">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="nav">
+        <button class="icon-btn off" title="返回"><svg width="14" height="14"><use href="#i-chev"/></svg></button>
+        <button class="icon-btn off" title="前进"><svg width="14" height="14"><use href="#i-chev-r"/></svg></button>
+      </div>
+      <div class="seg">
+        <button class="on"><svg width="12" height="12"><use href="#i-list"/></svg>列表</button>
+        <button><svg width="12" height="12"><use href="#i-grid"/></svg>图标</button>
+      </div>
+      <div class="title"><b>Books</b><span>boox</span></div>
+      <div class="tb-right">
+        <button class="tb-btn">新建文件夹</button>
+        <button class="tb-btn">移动</button>
+        <button class="tb-btn danger">删除</button>
+        <span class="tb-div"></span>
+        <button class="tb-btn"><svg width="13" height="13"><use href="#i-bolt"/></svg>传输<span class="badge mono">2</span></button>
+        <button class="tb-btn">诊断</button>
+        <div class="search"><svg width="13" height="13"><use href="#i-search"/></svg>搜索 Books</div>
+      </div>
+    </div>
+
+    <div class="body">
+      <aside class="sidebar">
+        <div class="side-label">设备</div>
+        <div class="device-row"><i></i>ONYX Leaf3</div>
+        <div class="storage">
+          <div class="r1">内部共享存储空间</div>
+          <div class="r2"><div class="bar"><i style="width:73%"></i></div><span class="cap mono">6.6 / 24.6 GB</span></div>
+        </div>
+        <div class="storage sel">
+          <div class="r1">boox</div>
+          <div class="r2"><div class="bar"><i style="width:17%"></i></div><span class="cap mono">104.7 / 126.4 GB</span></div>
+        </div>
+        <div class="side-foot">从 Finder 拖入文件或文件夹，即开始传送到当前存储与目录。</div>
+      </aside>
+
+      <div class="main">
+        <div class="list-head">
+          <span>名称<span class="sort">▲</span></span><span>大小</span><span>类型</span><span>修改日期</span>
+        </div>
+        <div class="rows">
+          <div class="row folder"><span class="c1"><svg class="ic-folder"><use href="#i-folder"/></svg><span class="nm">金融</span></span><span class="sz mono">—</span><span class="ty">文件夹</span><span class="dt mono">2025-09-26 09:50</span></div>
+          <div class="row folder"><span class="c1"><svg class="ic-folder"><use href="#i-folder"/></svg><span class="nm">漫画</span></span><span class="sz mono">—</span><span class="ty">文件夹</span><span class="dt mono">2025-11-02 21:14</span></div>
+          <div class="row folder"><span class="c1"><svg class="ic-folder"><use href="#i-folder"/></svg><span class="nm">蟹</span></span><span class="sz mono">—</span><span class="ty">文件夹</span><span class="dt mono">2025-08-17 10:02</span></div>
+          <div class="row folder"><span class="c1"><svg class="ic-folder"><use href="#i-folder"/></svg><span class="nm">杂说</span></span><span class="sz mono">—</span><span class="ty">文件夹</span><span class="dt mono">2025-12-01 23:40</span></div>
+          <div class="row folder"><span class="c1"><svg class="ic-folder"><use href="#i-folder"/></svg><span class="nm">杂志</span></span><span class="sz mono">—</span><span class="ty">文件夹</span><span class="dt mono">2025-10-08 18:27</span></div>
+          <div class="row sel"><span class="c1"><svg class="ic-epub"><use href="#i-doc"/></svg><span class="nm">《诡秘之主》爱潜水的乌贼【丹青制作】v2.0.epub</span></span><span class="sz mono">19.0 MB</span><span class="ty">EPUB 文稿</span><span class="dt mono">2025-09-26 09:50</span></div>
+          <div class="row"><span class="c1"><svg class="ic-pdf"><use href="#i-doc"/></svg><span class="nm">《复盘高手》.pdf</span></span><span class="sz mono">12.4 MB</span><span class="ty">PDF 文稿</span><span class="dt mono">2025-09-26 09:50</span></div>
+          <div class="row"><span class="c1"><svg class="ic-pdf"><use href="#i-doc"/></svg><span class="nm">《科学的广告》.pdf</span></span><span class="sz mono">8.1 MB</span><span class="ty">PDF 文稿</span><span class="dt mono">2025-06-12 14:31</span></div>
+          <div class="row"><span class="c1"><svg class="ic-pdf"><use href="#i-doc"/></svg><span class="nm">《免费续杯要喝吗：72 个生活》.pdf</span></span><span class="sz mono">6.8 MB</span><span class="ty">PDF 文稿</span><span class="dt mono">2025-04-03 19:05</span></div>
+          <div class="row"><span class="c1"><svg class="ic-epub"><use href="#i-doc"/></svg><span class="nm">《明克街13号》.epub</span></span><span class="sz mono">21.3 MB</span><span class="ty">EPUB 文稿</span><span class="dt mono">2025-10-19 22:48</span></div>
+          <div class="row"><span class="c1"><svg class="ic-pdf"><use href="#i-doc"/></svg><span class="nm">《读书》杂志 1979–2008_.pdf</span></span><span class="sz mono">15.6 MB</span><span class="ty">PDF 文稿</span><span class="dt mono">2025-03-22 08:16</span></div>
+          <div class="row"><span class="c1"><svg class="ic-epub"><use href="#i-doc"/></svg><span class="nm">《收获文学榜中短篇小说》.epub</span></span><span class="sz mono">9.7 MB</span><span class="ty">EPUB 文稿</span><span class="dt mono">2025-11-28 07:52</span></div>
+          <div class="row"><span class="c1"><svg class="ic-epub"><use href="#i-doc"/></svg><span class="nm">1Q84 BOOK1_村上春树.epub</span></span><span class="sz mono">11.2 MB</span><span class="ty">EPUB 文稿</span><span class="dt mono">2025-07-14 16:20</span></div>
+          <div class="row"><span class="c1"><svg class="ic-mobi"><use href="#i-doc"/></svg><span class="nm">13·67 - Chen Hao Ji.mobi</span></span><span class="sz mono">14.9 MB</span><span class="ty">MOBI 文稿</span><span class="dt mono">2025-05-09 12:04</span></div>
+          <div class="row"><span class="c1"><svg class="ic-epub"><use href="#i-doc"/></svg><span class="nm">13.67_陈浩基.epub</span></span><span class="sz mono">10.6 MB</span><span class="ty">EPUB 文稿</span><span class="dt mono">2025-05-09 12:02</span></div>
+          <div class="row"><span class="c1"><svg class="ic-epub"><use href="#i-doc"/></svg><span class="nm">《司马翎武侠全集》上部_(司马翎).epub</span></span><span class="sz mono">18.4 MB</span><span class="ty">EPUB 文稿</span><span class="dt mono">2025-02-18 21:33</span></div>
+          <div class="row"><span class="c1"><svg class="ic-pdf"><use href="#i-doc"/></svg><span class="nm">《思维突破》.pdf</span></span><span class="sz mono">7.3 MB</span><span class="ty">PDF 文稿</span><span class="dt mono">2025-08-30 11:47</span></div>
+          <div class="row"><span class="c1"><svg class="ic-epub"><use href="#i-doc"/></svg><span class="nm">白色绵羊里的黑色绵羊_双雪涛.epub</span></span><span class="sz mono">5.4 MB</span><span class="ty">EPUB 文稿</span><span class="dt mono">2025-12-14 20:09</span></div>
+          <div class="row"><span class="c1"><svg class="ic-epub"><use href="#i-doc"/></svg><span class="nm">大明最后一个狠人_大明第一.epub</span></span><span class="sz mono">16.1 MB</span><span class="ty">EPUB 文稿</span><span class="dt mono">2025-09-02 13:26</span></div>
+        </div>
+      </div>
+
+      <div class="state-panel">
+        <div class="box sp-occupied">
+          <svg class="glyph"><use href="#i-warn"/></svg>
+          <h3>设备正被 OpenMTP 占用</h3>
+          <p>ONYX Leaf3 的 MTP 接口由 OpenMTP（pid 50249）独占，同一时间只有一个程序能用设备。退出 OpenMTP 后点“重试连接”。</p>
+          <div class="actions"><button class="primary">重试连接</button><button class="secondary">导出诊断</button></div>
+          <div class="diag">诊断会记录占用者、设备型号和两个存储的容量。</div>
+        </div>
+        <div class="box sp-mode">
+          <svg class="glyph"><use href="#i-plug"/></svg>
+          <h3>ONYX Leaf3 已连接，但没有开启文件传输</h3>
+          <p>设备现在以 USB 调试（ADB）方式连接，系统里没有 MTP 接口。在设备下拉通知栏，点 USB 通知，选择“文件传输”。</p>
+          <div class="actions"><button class="primary">我已切换，重新检测</button><button class="secondary">导出诊断</button></div>
+        </div>
+        <div class="box sp-gone">
+          <svg class="glyph"><use href="#i-plug"/></svg>
+          <h3>设备已断开</h3>
+          <p>ONYX Leaf3 在传输“《诡秘之主》…”时断开（可能是拔线、锁屏或休眠）。重新插好后会自动重连，传输不会自动继续。</p>
+          <div class="actions"><button class="secondary">导出诊断</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="conflict">
+      <span class="txt">同名文件：《科学的广告》.pdf 已存在（8.1 MB）</span>
+      <div class="btns">
+        <button class="first">保留两者</button>
+        <button>覆盖</button>
+        <button>跳过</button>
+      </div>
+      <span class="remember"><i></i>本次都这样</span>
+    </div>
+
+    <div class="transfer">
+      <span class="label">传输 2 项</span>
+      <div class="job">
+        <span class="nm">《诡秘之主》爱潜水的乌贼【丹青制作】v2.0.epub</span>
+        <span class="meta mono">→ boox/Books · 12.4 / 19.0 MB · 8.2 MB/s</span>
+        <div class="bar"><i style="width:65%"></i></div>
+        <span class="x">×</span>
+      </div>
+      <span class="more">还有 1 项排队</span>
+    </div>
+
+    <div class="pathbar">
+      <div class="path">
+        <svg width="12" height="12" class="ic-folder"><use href="#i-folder"/></svg><span>boox</span>
+        <span class="sep">›</span>
+        <svg width="12" height="12" class="ic-folder"><use href="#i-folder"/></svg><span class="cur">Books</span>
+      </div>
+      <div class="stat mono">149 项，已选 1 项，104.7 GB 可用</div>
+    </div>
+  </div>
+
+  <div class="specs">
+    <div class="spec">
+      <h4>结构（借 Finder 的惯例，不复制外观）</h4>
+      <ul>
+        <li>工具栏 52 点：交通灯、前进后退、列表/图标切换、标题（文件夹名 + 所在存储）、操作按钮、搜索框。</li>
+        <li>侧栏 196 点：设备下直接列出两个存储，各带容量条和“可用 / 共”；选中项用强调色。</li>
+        <li>列表视图 24 点行高，四列：名称 / 大小 / 类型 / 修改日期，点列头排序。</li>
+        <li>底部路径栏 + 状态行（Finder 的写法）：路径、项数、已选、可用容量。</li>
+      </ul>
+    </div>
+    <div class="spec">
+      <h4>驴马自己的部分</h4>
+      <ul>
+        <li>侧栏存储行带容量条：两台存储一眼可见（OpenMTP 没有）。</li>
+        <li>传输条固定在路径栏上方：当前文件、进度条、速度、取消；冲突就地展开三个选择 + “本次都这样”。</li>
+        <li>三种连接异常各有专门的面板与一步操作：被占用（给出占用者）、没开文件传输、断开（说明传输没自动继续）。</li>
+        <li>键盘：↑↓ 选择、⏎ 打开、⌘↑ 上级、⌘M 移动、⌘⇧N 新建文件夹、⌘⌫ 删除、⌘D 诊断。</li>
+      </ul>
+    </div>
+    <div class="spec">
+      <h4>配色与主题</h4>
+      <p>颜色全部走变量：浅色 / 深色两套中性色，加五个强调色（蓝、绿、橙、紫、石墨），对应 macOS 的强调色偏好。深色下图标与选中行自动换对比色。</p>
+      <div class="swatches">
+        <i style="background:#0a6cff"></i><i style="background:#1f8a5b"></i><i style="background:#c8551e"></i><i style="background:#6e56cf"></i><i style="background:#5f6b7a"></i>
+        <i style="background:#f2f3f5"></i><i style="background:#ffffff"></i><i style="background:#1e1f22"></i><i style="background:#252629"></i>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const body = document.body;
+  const bind = (id, attr) => {
+    const root = document.getElementById(id);
+    root.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-v]");
+      if (!button) return;
+      root.querySelectorAll("button").forEach((item) => item.classList.remove("on"));
+      button.classList.add("on");
+      body.dataset[attr] = button.dataset.v;
+    });
+  };
+  bind("theme", "theme");
+  bind("accent", "accent");
+  document.getElementById("state").addEventListener("change", (event) => {
+    body.dataset.state = event.target.value;
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+设备数：1
+  DeviceKey { location_id: 7550143501113102298, serial: Some("<DEVICE_SERIAL>") } Some("ONYX") Some("BENGAL-IDP _SN:<DEVICE_SN>")
+已连接：Some("ONYX") Some("BENGAL-IDP _SN:<DEVICE_SN>")
+存储 65537 内部共享存储空间：可用 6.6 GB / 总共 24.6 GB，可写：true
+存储 131073 boox：可用 104.7 GB / 总共 126.4 GB，可写：true
+boox 根目录：20 项
+/Books：149 项，列目录用时 103.16675ms
+下载最小的一个文件：蓝房子_北岛.epub（159419 字节）
+下载结果：Completed，1 项
+  本机文件：/var/folders/9z/mfds1v3x57n_tm5xpwg_df440000gn/T/lvma-readonly-50696/蓝房子_北岛.epub（Some(159419) 字节）
+临时目录已删除：true
+诊断结论：Ready
+接口占用者：None
+守护进程：DaemonState { is_running: false, runs: 1, last_exit_code: Some(0) }
+{
+  "generated_at_unix_ms": 1798095713349,
+  "devices": [
+    {
+      "key": {
+        "location_id": 7550143501113102298,
+        "serial": "<DEVICE_SERIAL>"
+      },
+      "manufacturer": "ONYX",
+      "model": "BENGAL-IDP _SN:<DEVICE_SN>"
+    }
+  ],
+  "mtp_interface_owner": null,
+  "daemon": {
+    "is_running": false,
+    "runs": 1,
+    "last_exit_code": 0
+  },
+  "usb_devices": [
+    {
+      "vendor": "GenesysLogic",
+      "product": "USB2.1 Hub",
+      "vendor_id": 1507,
+      "product_id": 1552,
+      "location_id": 1048576,
+      "is_hub": true,
+      "interfaces": []
+    },
+    {
+      "vendor": "GenesysLogic",
+      "product": "USB2.1 Hub",
+      "vendor_id": 1507,
+      "product_id": 1552,
+      "location_id": 1114112,
+      "is_hub": true,
+      "interfaces": []
+    },
+    {
+      "vendor": "ONYX",
+      "product": "BENGAL-IDP _SN:<DEVICE_SN>",
+      "vendor_id": 6353,
+      "product_id": 20194,
+      "location_id": 1122304,
+      "is_hub": false,
+      "interfaces": [
+        {
+          "name": "MTP@0",
+          "class": 0,
+          "subclass": 0,
+          "protocol": 0,
+          "owner": null
+        },
+        {
+          "name": "ADB Interface@1",
+          "class": 0,
+          "subclass": 0,
+          "protocol": 0,
+          "owner": null
+        },
+        {
+          "name": "IOUSBHostInterface@0",
+          "class": 0,
+          "subclass": 0,
+          "protocol": 0,
+          "owner": null
+        },
+        {
+          "name": "IOUSBHostInterface@0",
+          "class": 0,
+          "subclass": 0,
+          "protocol": 0,
+          "owner": null
+        }
+      ]
+    }
+  ],
+  "verdict": "Ready"
+}

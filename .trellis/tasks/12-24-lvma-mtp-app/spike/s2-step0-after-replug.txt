@@ -1,0 +1,89 @@
+# S2 第 0 步观察：BOOX 重新插拔后、任何程序打开设备之前
+# 条件：SwiftMTP 与 OpenMTP 均已退出；用户已重新插拔 BOOX；spike 没有执行过 launchctl 或 pkill
+
+## 采样 1  2026-12-24 13:47:02
+### MTP apps
+(end)
+### BOOX in IOUSB: 1
+### ioreg -p IOService -n "MTP@0" -r -w0  (UsbExclusiveOwner and interface class)
+### ptpcamerad process
+(end)
+### launchctl print gui/501/com.apple.ptpcamerad
+	active count = 0
+	path = /System/Library/LaunchAgents/com.apple.ptpcamerad.plist
+	state = not running
+	runs = 1
+	last exit code = 0
+		state = active
+		active count = 1
+		state = active
+		active count = 1
+
+## 采样 2  2026-12-24 13:47:07
+### MTP apps
+(end)
+### BOOX in IOUSB: 1
+### ioreg -p IOService -n "MTP@0" -r -w0  (UsbExclusiveOwner and interface class)
+### ptpcamerad process
+(end)
+### launchctl print gui/501/com.apple.ptpcamerad
+	active count = 0
+	path = /System/Library/LaunchAgents/com.apple.ptpcamerad.plist
+	state = not running
+	runs = 1
+	last exit code = 0
+		state = active
+		active count = 1
+		state = active
+		active count = 1
+
+## 采样 3  2026-12-24 13:47:12
+### MTP apps
+(end)
+### BOOX in IOUSB: 1
+### ioreg -p IOService -n "MTP@0" -r -w0  (UsbExclusiveOwner and interface class)
+### ptpcamerad process
+(end)
+### launchctl print gui/501/com.apple.ptpcamerad
+	active count = 0
+	path = /System/Library/LaunchAgents/com.apple.ptpcamerad.plist
+	state = not running
+	runs = 1
+	last exit code = 0
+		state = active
+		active count = 1
+		state = active
+		active count = 1
+
+## 补充（2026-12-24 13:48:14）：设备现在的 USB 形态（只读 IORegistry，没有打开设备）
+### 设备
+"locationID" = 134217728
+"locationID" = 33554432
+"locationID" = 0
+"kUSBCurrentConfiguration" = 1
+"USB Vendor Name" = "GenesysLogic"
+"Device Speed" = 2
+"kUSBCurrentConfiguration" = 1
+"USB Vendor Name" = "GenesysLogic"
+"Device Speed" = 2
+"USB Serial Number" = "<DEVICE_SERIAL>"
+"USB Vendor Name" = "ONYX"
+"USB Product Name" = "BENGAL-IDP _SN:<DEVICE_SN>"
+"idVendor" = 6353
+"Device Speed" = 2
+"kUSBCurrentConfiguration" = 1
+"idProduct" = 11521
+"locationID" = 1122304
+"locationID" = 16777216
+### 接口与占用者
+o BENGAL-IDP _SN:<DEVICE_SN>@00112000  <class IOUSBHostDevice, id 0x10002dd98, registered, matched, active, busy 0 (15 ms), retain 37>
+"UsbExclusiveOwner" = "pid 88996, adb"
+o AppleUSBHostCompositeDevice  <class AppleUSBHostCompositeDevice, id 0x10002dd9d, !registered, !matched, active, busy 0, retain 4>
+o Helium  <class AppleUSBHostDeviceUserClient, id 0x10002dd9f, !registered, !matched, active, busy 0, retain 7>
+o ego lite  <class AppleUSBHostDeviceUserClient, id 0x10002dda0, !registered, !matched, active, busy 0, retain 7>
+o Microsoft Edge  <class AppleUSBHostDeviceUserClient, id 0x10002dda1, !registered, !matched, active, busy 0, retain 7>
+o Android Accessory Interface@0  <class IOUSBHostInterface, id 0x10002dda3, registered, matched, active, busy 0 (5 ms), retain 5>
+o adb  <class AppleUSBHostDeviceUserClient, id 0x10002dda4, !registered, !matched, active, busy 0, retain 7>
+o Android Accessory Interface@1  <class IOUSBHostInterface, id 0x10002dda6, registered, matched, active, busy 0 (5 ms), retain 11>
+o adb  <class AppleUSBHostInterfaceUserClient, id 0x10002ddaa, !registered, !matched, active, busy 0, retain 6>
+### 名为 MTP@0 的节点：0 行输出（0 表示不存在）

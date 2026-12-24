@@ -1,0 +1,8 @@
+/target
+target/
+.trellis/tasks/*/spike/work/nsh/
+.trellis/tasks/*/spike/work/tools/
+.trellis/tasks/*/spike/work/dl/
+.trellis/tasks/*/spike/work/nsh-probe/
+.trellis/tasks/*/spike/s1-out/
+.trellis/tasks/*/spike/s3-out/
