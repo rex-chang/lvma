@@ -18,9 +18,10 @@ use crate::diagnostics::{self, Diagnostics};
 use crate::error::{Failure, FailureKind, exclusive, no_session};
 use crate::event::{Event, SessionState};
 use crate::model::{
-    ConflictChoice, ConflictPolicy, DeleteReport, DeviceInfo, DeviceKey, Entry, ListOptions,
-    MoveItem, MoveOutcome, MoveReport, MoveRoute, ObjectRef, SessionInfo, StorageInfo, Thumbnail,
-    TransferOptions, TransferOutcome, TransferReport,
+    ConflictChoice, ConflictPolicy, CopyItem, CopyOutcome, CopyReport, CopyRoute, DeleteReport,
+    DeviceInfo, DeviceKey, Entry, ListOptions, MoveItem, MoveOutcome, MoveReport, MoveRoute,
+    ObjectRef, SessionInfo, StorageInfo, Thumbnail, TransferOptions, TransferOutcome,
+    TransferReport,
 };
 use crate::probe::{RealSystemProbe, SystemProbe, SystemSnapshot};
 use crate::session::{self, Opened};
@@ -414,6 +415,18 @@ impl Engine {
     ) -> Result<MoveReport, Failure> {
         let core = self.core()?;
         self.call(async move { core.move_objects(&key, &objects, destination, policy).await })
+            .await
+    }
+
+    pub async fn copy_objects(
+        &self,
+        key: DeviceKey,
+        objects: Vec<ObjectRef>,
+        destination: ObjectRef,
+        policy: ConflictPolicy,
+    ) -> Result<CopyReport, Failure> {
+        let core = self.core()?;
+        self.call(async move { core.copy_objects(&key, &objects, destination, policy).await })
             .await
     }
 
@@ -1086,6 +1099,134 @@ impl Core {
             outcome: MoveOutcome::Moved {
                 route,
                 name: final_name,
+            },
+        }
+    }
+
+    pub(crate) async fn copy_objects(
+        self: &Arc<Self>,
+        key: &DeviceKey,
+        objects: &[ObjectRef],
+        destination: ObjectRef,
+        policy: ConflictPolicy,
+    ) -> Result<CopyReport, Failure> {
+        self.session(key).await.ok_or_else(no_session)?;
+        let mut gate = transfer::ConflictGate::new(policy);
+        let mut report = CopyReport::default();
+        for object in objects {
+            if self.is_shutting_down() {
+                break;
+            }
+            report
+                .items
+                .push(self.copy_one(key, *object, destination, &mut gate).await);
+        }
+        Ok(report)
+    }
+
+    async fn copy_one(
+        self: &Arc<Self>,
+        key: &DeviceKey,
+        object: ObjectRef,
+        destination: ObjectRef,
+        gate: &mut transfer::ConflictGate,
+    ) -> CopyItem {
+        let fallback_name = format!("#{}", object.handle);
+        let info = match self
+            .device_op(key, async |device| {
+                session::object_info(device, object).await
+            })
+            .await
+        {
+            Ok(info) => info,
+            Err(failure) => {
+                return CopyItem {
+                    name: fallback_name,
+                    outcome: CopyOutcome::Failed(failure),
+                };
+            }
+        };
+        let name = info.filename.clone();
+        let is_folder = info.is_folder();
+        let resolved =
+            transfer::resolve_device_destination(self, key, destination, &name, is_folder, gate)
+                .await;
+        let final_name = match resolved {
+            Ok(Some(final_name)) => final_name,
+            Ok(None) => {
+                return CopyItem {
+                    name,
+                    outcome: CopyOutcome::Skipped,
+                };
+            }
+            Err(failure) => {
+                return CopyItem {
+                    name,
+                    outcome: CopyOutcome::Failed(failure),
+                };
+            }
+        };
+        // 保留两者时源处不改名，只能经本机中转按新名字写入。
+        if final_name != name {
+            return match transfer::relay_copy(self, key, object, destination, &final_name).await {
+                Ok(()) => CopyItem {
+                    name,
+                    outcome: CopyOutcome::Copied {
+                        route: CopyRoute::HostRelay,
+                        name: final_name,
+                    },
+                },
+                Err(failure) => CopyItem {
+                    name,
+                    outcome: CopyOutcome::Failed(failure),
+                },
+            };
+        }
+        let Some(handle) = self.session(key).await else {
+            return CopyItem {
+                name,
+                outcome: CopyOutcome::Failed(no_session()),
+            };
+        };
+        let hooks = self.hooks.place_hooks();
+        let copied = handle
+            .with_device(async |device| {
+                Ok(session::copy_object(device, object, destination, hooks).await)
+            })
+            .await;
+        match copied {
+            Ok(Ok(_)) => CopyItem {
+                name: name.clone(),
+                outcome: CopyOutcome::Copied {
+                    route: CopyRoute::DeviceCopy,
+                    name,
+                },
+            },
+            Ok(Err(session::PlaceFailure::Unsupported)) => {
+                match transfer::relay_copy(self, key, object, destination, &final_name).await {
+                    Ok(()) => CopyItem {
+                        name: name.clone(),
+                        outcome: CopyOutcome::Copied {
+                            route: CopyRoute::HostRelay,
+                            name,
+                        },
+                    },
+                    Err(failure) => CopyItem {
+                        name,
+                        outcome: CopyOutcome::Failed(failure),
+                    },
+                }
+            }
+            Ok(Err(session::PlaceFailure::Failed(failure))) => {
+                self.note_op_failure(key, &failure).await;
+                CopyItem {
+                    name,
+                    outcome: CopyOutcome::Failed(failure),
+                }
+            }
+            Err(failure) => CopyItem {
+                name,
+                outcome: CopyOutcome::Failed(failure),
             },
         }
     }

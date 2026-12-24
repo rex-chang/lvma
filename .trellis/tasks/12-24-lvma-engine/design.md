@@ -85,6 +85,7 @@ lvma/
 | `rename(key, object, new_name)` | `()` | E14 |
 | `delete(key, objects)` | `DeleteReport`：删了什么、还剩什么、为什么 | E14 |
 | `move_objects(key, objects, destination, options)` | `MoveReport`，逐项说明走的是哪条路 | E15 |
+| `copy_objects(key, objects, destination, options)` | `CopyReport`：设备复制或经本机中转；冲突策略同传输 | E22 |
 | `upload(key, local_paths, destination_folder, options)` | `TransferId` | E7 |
 | `download(key, objects, local_dir, options)` | `TransferId` | E7 |
 | `cancel(transfer_id)` | `()` | E9 |
@@ -95,6 +96,8 @@ lvma/
 另外两个给测试用的入口：`Engine::with_probe(probe)` 换系统探针；`Engine::with_devices(probe, devices)` 把设备列表固定住、不再枚举真实 USB（离线演示也能用）。还有两个测试钩子：`set_test_chunk_delay_ms`（给每个数据块加延时，测取消和断开）和 `set_test_place_faults`（让移动跳过设备端移动或复制、或在复制后不删源，测跨存储移动的三级路径）。产品里它们默认不起作用。
 
 所有会失败的命令返回 `Result<T, Failure>`。
+
+`copy_objects` 的路径：目标无冲突时交设备 `copy_object`；设备不支持复制时经本机中转（`relay_copy`，源不动）；“保留两者”因设备复制不能改名，副本经本机中转按新名字写入。
 
 ### 事件（`event.rs`）
 

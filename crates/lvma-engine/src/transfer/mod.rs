@@ -20,7 +20,7 @@ use crate::model::{
 use crate::session;
 
 pub(crate) use plan::{run_download, run_upload};
-pub(crate) use relay::relay_move;
+pub(crate) use relay::{relay_copy, relay_move};
 
 /// 进度事件最短的间隔。
 pub(crate) const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);

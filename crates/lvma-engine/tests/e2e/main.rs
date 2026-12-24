@@ -12,6 +12,7 @@
 
 mod harness;
 mod scenarios_basic;
+mod scenarios_copy;
 mod scenarios_diag;
 mod scenarios_lifecycle;
 mod scenarios_transfer;
@@ -36,6 +37,7 @@ fn end_to_end() {
             scenarios_transfer::ae6(&run_dir).await,
             scenarios_transfer::ae7(&run_dir).await,
             scenarios_transfer::ae13(&run_dir).await,
+            scenarios_copy::ae16(&run_dir).await,
             scenarios_lifecycle::ae9(&run_dir).await,
             scenarios_lifecycle::ae11(&run_dir).await,
             scenarios_lifecycle::ae12(&run_dir).await,

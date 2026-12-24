@@ -185,6 +185,40 @@ pub struct MoveReport {
     pub items: Vec<MoveItem>,
 }
 
+/// 复制走了哪条路：设备自己复制，还是经本机中转。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub enum CopyRoute {
+    DeviceCopy,
+    HostRelay,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub enum CopyOutcome {
+    /// 复制完了：走了哪条路，副本落地的名字（保留两者时会和原名不同）。
+    Copied {
+        route: CopyRoute,
+        name: String,
+    },
+    /// 目标已有同名条目，按策略跳过。
+    Skipped,
+    Failed(Failure),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[non_exhaustive]
+pub struct CopyItem {
+    pub name: String,
+    pub outcome: CopyOutcome,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize)]
+#[non_exhaustive]
+pub struct CopyReport {
+    pub items: Vec<CopyItem>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[non_exhaustive]
 pub struct TransferProgress {

@@ -1,0 +1,1375 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>驴马 lvma · Split Graphite 高保真（表上小 Tab + TC 双栏）</title>
+<style>
+  :root {
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+    /* Dark Graphite (Default) */
+    --stage-bg: #101114;
+    --stage-text: #9ca3af;
+    --stage-strong: #f3f4f6;
+    --win-bg: #1c1d21;
+    --chrome: #23252a;
+    --tabbar-bg: #18191d;
+    --surface: #1e2025;
+    --surface-dim: #191b20;
+    --elev: #282b31;
+    --elev-hover: #32363f;
+    --text: #eceef2;
+    --text-2: #a0a6b3;
+    --text-3: #6e7585;
+    --border: #2e3138;
+    --border-strong: #3b3f49;
+    --row-line: rgba(255,255,255,0.035);
+    --row-hover: rgba(255,255,255,0.045);
+
+    --accent: #38bdf8;
+    --accent-fg: #08121a;
+    --accent-soft: rgba(56, 189, 248, 0.14);
+    --accent-line: rgba(56, 189, 248, 0.45);
+    --row-sel: rgba(56, 189, 248, 0.17);
+    --row-sel-dim: rgba(255, 255, 255, 0.065);
+
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --warn-bg: #2c2314;
+    --warn-border: #5e471c;
+    --warn-text: #fde68a;
+    --danger: #f87171;
+
+    --ic-folder: #60a5fa;
+    --ic-epub: #34d399;
+    --ic-pdf: #fb923c;
+    --ic-mobi: #a78bfa;
+
+    --shadow-win: 0 1px 0 rgba(255,255,255,0.06) inset, 0 28px 72px -16px rgba(0,0,0,0.85), 0 0 0 1px #32353d;
+    --shadow-pop: 0 18px 48px -8px rgba(0,0,0,0.65), 0 0 0 1px #3d414b;
+  }
+
+  body[data-theme="light"] {
+    --stage-bg: #dfe3e8;
+    --stage-text: #4b5563;
+    --stage-strong: #111827;
+    --win-bg: #f5f6f8;
+    --chrome: #eceef2;
+    --tabbar-bg: #e7e9ee;
+    --surface: #ffffff;
+    --surface-dim: #f9fafb;
+    --elev: #ffffff;
+    --elev-hover: #f3f4f6;
+    --text: #18181b;
+    --text-2: #52525b;
+    --text-3: #71717a;
+    --border: #dcdde2;
+    --border-strong: #c8cbd2;
+    --row-line: #f1f2f5;
+    --row-hover: #f4f6f9;
+
+    --accent: #0284c7;
+    --accent-fg: #ffffff;
+    --accent-soft: rgba(2, 132, 199, 0.10);
+    --accent-line: rgba(2, 132, 199, 0.45);
+    --row-sel: rgba(2, 132, 199, 0.12);
+    --row-sel-dim: rgba(0, 0, 0, 0.045);
+
+    --ok: #16a34a;
+    --warn: #b45309;
+    --warn-bg: #fffbeb;
+    --warn-border: #fcd34d;
+    --warn-text: #78350f;
+    --danger: #dc2626;
+
+    --ic-folder: #2563eb;
+    --ic-epub: #0f766e;
+    --ic-pdf: #c2410c;
+    --ic-mobi: #4f46e5;
+
+    --shadow-win: 0 1px 0 rgba(255,255,255,0.8) inset, 0 22px 60px -14px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(0,0,0,0.14);
+    --shadow-pop: 0 16px 40px -8px rgba(15,23,42,0.22), 0 0 0 1px rgba(0,0,0,0.12);
+  }
+
+  body[data-accent="emerald"] { --accent: #34d399; --accent-soft: rgba(52,211,153,0.15); --accent-line: rgba(52,211,153,0.45); --row-sel: rgba(52,211,153,0.16); }
+  body[data-theme="light"][data-accent="emerald"] { --accent: #059669; --accent-soft: rgba(5,150,105,0.10); --accent-line: rgba(5,150,105,0.45); --row-sel: rgba(5,150,105,0.12); }
+  body[data-accent="amber"] { --accent: #f59e0b; --accent-soft: rgba(245,158,11,0.15); --accent-line: rgba(245,158,11,0.45); --row-sel: rgba(245,158,11,0.17); }
+  body[data-theme="light"][data-accent="amber"] { --accent: #d97706; --accent-soft: rgba(217,119,6,0.10); --accent-line: rgba(217,119,6,0.45); --row-sel: rgba(217,119,6,0.12); }
+  body[data-accent="graphite"] { --accent: #94a3b8; --accent-soft: rgba(148,163,184,0.16); --accent-line: rgba(148,163,184,0.45); --row-sel: rgba(148,163,184,0.18); }
+  body[data-theme="light"][data-accent="graphite"] { --accent: #475569; --accent-soft: rgba(71,85,105,0.10); --accent-line: rgba(71,85,105,0.45); --row-sel: rgba(71,85,105,0.12); }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--stage-bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    padding: 20px 24px 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* Stage Controls */
+  .stage-bar {
+    width: 1024px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    font-size: 12px;
+    color: var(--stage-text);
+    flex-wrap: wrap;
+  }
+  .stage-left { display: flex; align-items: baseline; gap: 10px; }
+  .stage-left strong { font-size: 14px; font-weight: 600; color: var(--stage-strong); }
+  .stage-right { display: flex; align-items: center; gap: 8px; }
+
+  .pill-grp {
+    display: inline-flex;
+    align-items: center;
+    background: var(--win-bg);
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .pill-grp button {
+    font: inherit;
+    font-size: 11.5px;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    padding: 3px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .pill-grp button.active { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+  .swatch { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; padding: 0 !important; }
+  .swatch.active { border-color: var(--text); }
+
+  .stage-select {
+    height: 26px;
+    font: inherit;
+    font-size: 11.5px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--win-bg);
+    color: var(--text);
+    outline: none;
+  }
+
+  /* 1024x640 macOS Window */
+  .window {
+    width: 1024px;
+    height: 640px;
+    background: var(--win-bg);
+    border-radius: 11px;
+    overflow: hidden;
+    box-shadow: var(--shadow-win);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  /* Topbar 40px */
+  .topbar {
+    height: 40px;
+    flex: none;
+    background: var(--chrome);
+    border-bottom: 1px solid var(--border);
+    padding: 0 12px 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    user-select: none;
+  }
+  .traffic { display: flex; gap: 7px; margin-right: 2px; }
+  .traffic i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .traffic i:nth-child(1) { background: #ff5f57; }
+  .traffic i:nth-child(2) { background: #febc2e; }
+  .traffic i:nth-child(3) { background: #28c840; }
+
+  .dev-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 6px;
+    background: var(--tabbar-bg);
+    border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .dev-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .window[data-state="daemon"] .dev-pill .dot,
+  .window[data-state="occupied"] .dev-pill .dot,
+  .window[data-state="mode"] .dev-pill .dot { background: var(--warn); }
+  .window[data-state="gone"] .dev-pill .dot,
+  .window[data-state="empty"] .dev-pill .dot { background: var(--text-3); }
+
+  .mode-switch {
+    display: inline-flex;
+    background: var(--tabbar-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .mode-switch button {
+    height: 21px;
+    padding: 0 8px;
+    border-radius: 4px;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .mode-switch button.active {
+    background: var(--elev);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.18);
+  }
+
+  .top-acts { display: flex; align-items: center; gap: 3px; }
+  .btn {
+    height: 25px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--elev);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--elev-hover); }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--text-2); }
+  .btn.ghost:hover { background: var(--row-hover); color: var(--text); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+  .btn.danger { color: var(--danger); }
+
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .search {
+    height: 25px;
+    width: 164px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--tabbar-bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    padding: 0 8px;
+    outline: none;
+  }
+  .search:focus { border-color: var(--accent); }
+
+  /* Full-Width Workspace (Zero Left Sidebar!) */
+  .body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+  }
+  .panes-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+
+  .file-pane {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+  }
+  .file-pane.inactive { background: var(--surface-dim); }
+  .window[data-layout="single"] #pane-right,
+  .window[data-layout="single"] .tc-bridge { display: none; }
+
+  /* Active top indicator */
+  .pane-accent-bar { height: 2px; flex: none; background: transparent; }
+  .window[data-layout="dual"] .file-pane.active .pane-accent-bar { background: var(--accent); }
+
+  /* Tier 1 above table: Storage Volume Tabs (Drive Bar) */
+  .vol-tabs {
+    height: 32px;
+    flex: none;
+    background: var(--tabbar-bg);
+    border-bottom: 1px solid var(--border);
+    padding: 4px 8px 0;
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    user-select: none;
+  }
+  .v-tab {
+    padding: 0 9px 3px;
+    border-radius: 6px 6px 0 0;
+    border: 1px solid transparent;
+    border-bottom: 0;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+    display: inline-flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    position: relative;
+    min-width: 0;
+  }
+  .v-tab:hover { background: var(--row-hover); color: var(--text); }
+  .v-tab.active {
+    background: var(--chrome);
+    color: var(--text);
+    border-color: var(--border);
+    margin-bottom: -1px;
+    padding-bottom: 4px;
+  }
+  .v-tab-row { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+  .v-tab-name { font-weight: 600; }
+  .v-tab-cap { font-size: 10px; color: var(--text-3); }
+  .v-tab.active .v-tab-cap { color: var(--text-2); }
+  .v-tab-bar { width: 100%; height: 2px; border-radius: 1px; background: var(--border-strong); overflow: hidden; }
+  .v-tab-bar i { display: block; height: 100%; background: var(--accent); }
+  .v-tab-bar.warn i { background: var(--warn); }
+
+  .vol-tabs-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 3px;
+    font-size: 11px;
+    color: var(--text-3);
+  }
+
+  /* Tier 2 above table: Folder Tabs (Subdirectory Switcher) */
+  .dir-tabs {
+    height: 29px;
+    flex: none;
+    background: var(--chrome);
+    border-bottom: 1px solid var(--border);
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    user-select: none;
+  }
+  .d-tab {
+    height: 21px;
+    padding: 0 8px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .d-tab:hover { background: var(--row-hover); color: var(--text); }
+  .d-tab.active {
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
+    color: var(--text);
+    font-weight: 500;
+  }
+  .d-tab .cnt { font-size: 10px; color: var(--text-3); }
+  .d-tab.active .cnt { color: var(--accent); }
+
+  .dir-tabs-r {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-left: 6px;
+    flex: none;
+  }
+  .tiny-toggle {
+    border: 0;
+    background: transparent;
+    color: var(--text-3);
+    font: inherit;
+    font-size: 11px;
+    padding: 2px 5px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .tiny-toggle:hover, .tiny-toggle.on { background: var(--row-hover); color: var(--text); }
+
+  /* TC Center Bridge (32px) */
+  .tc-bridge {
+    width: 32px;
+    flex: none;
+    background: var(--tabbar-bg);
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .bridge-btn {
+    width: 24px;
+    height: 26px;
+    border-radius: 5px;
+    border: 1px solid var(--border-strong);
+    background: var(--elev);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .bridge-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .bridge-sep { width: 14px; height: 1px; background: var(--border); margin: 2px 0; }
+
+  /* File Table */
+  .col-head {
+    height: 24px;
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) 84px 74px 136px;
+    align-items: center;
+    padding: 0 12px;
+    background: var(--tabbar-bg);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-3);
+    user-select: none;
+  }
+  .window[data-layout="dual"] .col-head {
+    grid-template-columns: minmax(180px, 1fr) 70px 96px;
+    padding: 0 10px;
+  }
+  .window[data-layout="dual"] .col-kind { display: none; }
+  .col-head span:nth-child(2) { text-align: right; }
+
+  .rows { flex: 1; overflow-y: auto; }
+  .row {
+    height: 26px;
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) 84px 74px 136px;
+    align-items: center;
+    padding: 0 12px;
+    font-size: 12.5px;
+    border-bottom: 1px solid var(--row-line);
+    user-select: none;
+    cursor: default;
+  }
+  .window[data-layout="dual"] .row {
+    grid-template-columns: minmax(180px, 1fr) 70px 96px;
+    padding: 0 10px;
+  }
+  .row:hover { background: var(--row-hover); }
+  .file-pane.active .row.selected { background: var(--row-sel); color: var(--text); }
+  .file-pane.inactive .row.selected { background: var(--row-sel-dim); color: var(--text-2); }
+  .row.hidden-file { opacity: 0.62; }
+
+  .r-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .r-name span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .r-size { text-align: right; font-size: 11.5px; color: var(--text-2); }
+  .r-kind { font-size: 11.5px; color: var(--text-3); }
+  .r-date { font-size: 11px; color: var(--text-3); text-align: right; }
+
+  /* TC Function Key Bar */
+  .tc-fn-bar {
+    display: none;
+    height: 28px;
+    flex: none;
+    background: var(--chrome);
+    border-top: 1px solid var(--border);
+    padding: 0 10px;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .window[data-layout="dual"] .tc-fn-bar { display: flex; }
+  .fn-btn {
+    height: 21px;
+    padding: 0 8px;
+    border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    background: var(--elev);
+    color: var(--text);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .fn-btn:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+  .fn-btn kbd { font-family: var(--mono); font-size: 10px; color: var(--accent); font-weight: 600; }
+
+  /* Conflict Bar */
+  .conflict-bar {
+    display: none;
+    padding: 8px 12px;
+    background: var(--warn-bg);
+    border-top: 1px solid var(--warn-border);
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--warn-text);
+  }
+  .window[data-state="conflict"] .conflict-bar { display: flex; }
+  .conflict-bar .msg { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c-btn {
+    font: inherit;
+    font-size: 11.5px;
+    padding: 3px 9px;
+    border-radius: 5px;
+    border: 1px solid var(--warn-border);
+    background: var(--elev);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .c-btn.p { background: #d97706; border-color: #d97706; color: #fff; font-weight: 600; }
+
+  /* Expandable Queue + Live Transfer Bar */
+  .tx-queue-drawer {
+    display: none;
+    background: var(--tabbar-bg);
+    border-top: 1px solid var(--border);
+    padding: 8px 12px;
+    font-size: 11.5px;
+    gap: 6px;
+    flex-direction: column;
+  }
+  .tx-queue-drawer.open { display: flex; }
+  .q-item { display: flex; align-items: center; gap: 10px; color: var(--text-2); }
+  .q-item strong { color: var(--text); font-weight: 500; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .tx-bar-dock {
+    display: none;
+    height: 36px;
+    flex: none;
+    padding: 0 12px;
+    background: var(--tabbar-bg);
+    border-top: 1px solid var(--border);
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .window[data-state="transfer"] .tx-bar-dock,
+  .window[data-state="conflict"] .tx-bar-dock { display: flex; }
+  .tx-pill {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 2px 7px;
+    border-radius: 99px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .tx-fn { max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tx-track { flex: 1; height: 4px; border-radius: 2px; background: var(--border-strong); overflow: hidden; }
+  .tx-track i { display: block; height: 100%; width: 64%; background: var(--accent); }
+  .tx-spd { font-size: 11px; color: var(--text-2); white-space: nowrap; }
+
+  /* Error & Empty Views */
+  .err-view {
+    display: none;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+  }
+  .window[data-state="daemon"] .body,
+  .window[data-state="occupied"] .body,
+  .window[data-state="mode"] .body,
+  .window[data-state="gone"] .body,
+  .window[data-state="empty"] .body { display: none; }
+  .window[data-state="daemon"] .err-view,
+  .window[data-state="occupied"] .err-view,
+  .window[data-state="mode"] .err-view,
+  .window[data-state="gone"] .err-view,
+  .window[data-state="empty"] .err-view { display: flex; }
+
+  .err-box {
+    display: none;
+    width: 460px;
+    background: var(--chrome);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    padding: 22px 24px;
+  }
+  .window[data-state="daemon"] .err-box.is-daemon,
+  .window[data-state="occupied"] .err-box.is-occupied,
+  .window[data-state="mode"] .err-box.is-mode,
+  .window[data-state="gone"] .err-box.is-gone,
+  .window[data-state="empty"] .err-box.is-empty { display: block; }
+  .err-box h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .err-box p { font-size: 13px; color: var(--text-2); line-height: 1.55; margin-bottom: 16px; }
+  .err-acts { display: flex; gap: 8px; }
+
+  /* Modals */
+  .modal-mask {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.45);
+    backdrop-filter: blur(3px);
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 76px;
+    z-index: 30;
+  }
+  .modal-mask.open { display: flex; }
+  .cmd-panel {
+    width: 460px;
+    background: var(--chrome);
+    border-radius: 10px;
+    box-shadow: var(--shadow-pop);
+    overflow: hidden;
+  }
+  .cmd-input {
+    width: 100%;
+    height: 40px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    padding: 0 14px;
+    outline: none;
+  }
+  .cmd-list { padding: 6px; display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; }
+  .cmd-item {
+    padding: 7px 10px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .cmd-item:hover, .cmd-item.first { background: var(--accent-soft); }
+  .cmd-item span { font-size: 11px; color: var(--text-3); }
+
+  .diag-panel {
+    width: 520px;
+    background: var(--chrome);
+    border-radius: 10px;
+    box-shadow: var(--shadow-pop);
+    padding: 16px 18px;
+  }
+  .diag-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .diag-head h4 { font-size: 14px; font-weight: 600; }
+  .diag-pre {
+    background: var(--tabbar-bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 10px 12px;
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--text-2);
+    max-height: 260px;
+    overflow: auto;
+    margin-bottom: 12px;
+  }
+
+  .toast {
+    position: absolute;
+    right: 14px;
+    bottom: 34px;
+    background: var(--elev);
+    border: 1px solid var(--accent-line);
+    color: var(--text);
+    padding: 6px 11px;
+    border-radius: 7px;
+    font-size: 12px;
+    box-shadow: var(--shadow-pop);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+    z-index: 40;
+  }
+  .toast.show { opacity: 1; }
+
+  .statusbar {
+    height: 24px;
+    flex: none;
+    background: var(--tabbar-bg);
+    border-top: 1px solid var(--border);
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-3);
+  }
+  .statusbar kbd {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: var(--elev);
+    color: var(--text-2);
+    margin-right: 3px;
+  }
+
+  .ic { width: 14px; height: 14px; flex: none; }
+  .ic-folder { color: var(--ic-folder); }
+  .ic-epub { color: var(--ic-epub); }
+  .ic-pdf { color: var(--ic-pdf); }
+  .ic-mobi { color: var(--ic-mobi); }
+
+  .notes {
+    width: 1024px;
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    font-size: 12px;
+    color: var(--stage-text);
+  }
+  .note-box {
+    background: var(--win-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    line-height: 1.5;
+  }
+  .note-box b { display: block; color: var(--stage-strong); margin-bottom: 3px; font-size: 12.5px; }
+</style>
+</head>
+<body data-theme="dark" data-accent="sky">
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-folder" viewBox="0 0 16 16"><path fill="currentColor" d="M1.5 3.5A1.5 1.5 0 0 1 3 2h3.1c.4 0 .8.2 1.1.5l.8.9c.2.2.5.3.8.3H13A1.5 1.5 0 0 1 14.5 5.2v7.3A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5V3.5Z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M3.5 2h6l3 3v9h-9V2Z"/><path fill="none" stroke="currentColor" stroke-width="1.3" d="M9.5 2v3h3"/></symbol>
+  <symbol id="i-single" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-dual" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path stroke="currentColor" stroke-width="1.3" d="M8 2.5v11"/></symbol>
+</svg>
+
+<div class="stage-bar">
+  <div class="stage-left">
+    <strong>驴马 lvma · Split Graphite 高保真（v2）</strong>
+    <span>零左侧栏 · 表上双层小 Tab（存储卷 + 目录）+ TC 双栏（⌘\）· 1024×640</span>
+  </div>
+  <div class="stage-right">
+    <div class="pill-grp" id="theme-grp">
+      <button class="active" data-v="dark">深色</button>
+      <button data-v="light">浅色</button>
+    </div>
+    <div class="pill-grp" id="accent-grp">
+      <button class="swatch active" data-v="sky" style="background:#38bdf8" title="冰蓝"></button>
+      <button class="swatch" data-v="emerald" style="background:#34d399" title="翡翠"></button>
+      <button class="swatch" data-v="amber" style="background:#f59e0b" title="琥珀"></button>
+      <button class="swatch" data-v="graphite" style="background:#94a3b8" title="石墨"></button>
+    </div>
+    <select class="stage-select" id="state-sel">
+      <option value="normal">状态：正常浏览</option>
+      <option value="transfer">状态：传输进行中</option>
+      <option value="conflict">状态：同名冲突询问</option>
+      <option value="daemon">异常：ptpcamerad 占用</option>
+      <option value="occupied">异常：OpenMTP 占用</option>
+      <option value="mode">异常：未开文件传输模式</option>
+      <option value="gone">异常：传输中断开</option>
+      <option value="empty">空状态：等待设备插入</option>
+    </select>
+  </div>
+</div>
+
+<div class="window" id="win" data-layout="dual" data-state="normal">
+  <!-- Topbar -->
+  <div class="topbar">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <div class="dev-pill"><span class="dot"></span>ONYX Leaf3</div>
+
+    <div class="mode-switch" id="layout-switch">
+      <button data-l="single" title="满宽单栏视图 (⌘\)"><svg class="ic" style="width:13px;height:13px"><use href="#i-single"/></svg>单栏</button>
+      <button class="active" data-l="dual" title="TC 左右双栏视图 (⌘\)"><svg class="ic" style="width:13px;height:13px"><use href="#i-dual"/></svg>TC 双栏</button>
+    </div>
+
+    <div class="top-acts">
+      <button class="btn ghost" id="btn-cmdk">快速移动 ⌘K</button>
+      <button class="btn ghost" id="btn-mkdir">新建文件夹</button>
+      <button class="btn ghost danger" id="btn-del">删除</button>
+    </div>
+
+    <div class="top-right">
+      <input class="search" id="search" type="text" placeholder="筛选活动栏 (⌘F)">
+      <button class="btn ghost" id="btn-diag">诊断 ⌘D</button>
+    </div>
+  </div>
+
+  <!-- Full-Width Body (Zero Left Sidebar!) -->
+  <div class="body">
+    <div class="panes-wrap">
+      <!-- Left Pane -->
+      <section class="file-pane active" id="pane-left" data-side="left">
+        <div class="pane-accent-bar"></div>
+        <div class="vol-tabs" id="vtabs-left"></div>
+        <div class="dir-tabs" id="dtabs-left"></div>
+        <div class="col-head">
+          <span>名称 ▲</span>
+          <span>大小</span>
+          <span class="col-kind">类型</span>
+          <span style="text-align:right">修改日期</span>
+        </div>
+        <div class="rows" id="rows-left"></div>
+      </section>
+
+      <!-- TC Center Action Bridge -->
+      <div class="tc-bridge" title="TC 中缝快捷搬运">
+        <button class="bridge-btn" id="br-copy-r" title="复制到右栏 (⌘C)">→</button>
+        <button class="bridge-btn" id="br-copy-l" title="复制到左栏 (⌘C)">←</button>
+        <span class="bridge-sep"></span>
+        <button class="bridge-btn" id="br-swap" title="互换左右栏路径 (⌘U)">⇄</button>
+      </div>
+
+      <!-- Right Pane -->
+      <section class="file-pane inactive" id="pane-right" data-side="right">
+        <div class="pane-accent-bar"></div>
+        <div class="vol-tabs" id="vtabs-right"></div>
+        <div class="dir-tabs" id="dtabs-right"></div>
+        <div class="col-head">
+          <span>名称 ▲</span>
+          <span>大小</span>
+          <span class="col-kind">类型</span>
+          <span style="text-align:right">修改日期</span>
+        </div>
+        <div class="rows" id="rows-right"></div>
+      </section>
+    </div>
+
+    <!-- TC Function Key Bar -->
+    <div class="tc-fn-bar">
+      <button class="fn-btn" id="fn-copy" title="复制到对面（F5）"><kbd>⌘C</kbd>复制到对面</button>
+      <button class="fn-btn" id="fn-move" title="移动到对面（F6）"><kbd>⌘⌥V</kbd>移动到对面</button>
+      <button class="fn-btn" id="fn-mkdir" title="新建文件夹（F7）"><kbd>⌘⇧N</kbd>新建文件夹</button>
+      <button class="fn-btn" id="fn-del" title="删除（F8）"><kbd>⌘⌫</kbd>删除</button>
+      <span style="margin-left:auto;font-size:11px;color:var(--text-3)">
+        <kbd style="color:var(--text-2);font-family:var(--mono)">Tab</kbd> 切焦点栏 · 两栏顶部均可独立切换 Mac / 内置 / boox 与目录 Tab
+      </span>
+    </div>
+
+    <!-- Inline Conflict Bar -->
+    <div class="conflict-bar">
+      <span class="msg">同名冲突：<strong>《科学的广告》.pdf</strong>（8.1 MB）在目标目录已存在</span>
+      <button class="c-btn p" data-resolve>保留两者</button>
+      <button class="c-btn" data-resolve>覆盖</button>
+      <button class="c-btn" data-resolve>跳过</button>
+      <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;cursor:pointer"><input type="checkbox" checked>本次都这样</label>
+    </div>
+
+    <!-- Expandable Transfer Queue -->
+    <div class="tx-queue-drawer" id="tx-drawer">
+      <div class="q-item"><span class="mono" style="color:var(--accent)">进行中</span><strong>《诡秘之主》爱潜水的乌贼【丹青制作】v2.0.epub</strong><span class="mono">12.4 / 19.0 MB</span></div>
+      <div class="q-item"><span class="mono">排队中</span><strong>2026_高清扫描全集_合订本.pdf（&gt;4 GB 流式）</strong><span class="mono">4.42 GB</span></div>
+      <div class="q-item"><span class="mono">排队中</span><strong>《复盘高手》.pdf</strong><span class="mono">12.4 MB</span></div>
+    </div>
+
+    <!-- Live Transfer Bar -->
+    <div class="tx-bar-dock">
+      <span class="tx-pill mono" id="tx-toggle" title="点击展开完整传输队列">传输 1/3 ▾</span>
+      <span class="tx-fn" id="tx-label">《诡秘之主》爱潜水的乌贼【丹青制作】v2.0.epub</span>
+      <div class="tx-track"><i></i></div>
+      <span class="tx-spd mono">12.4 / 19.0 MB · 8.8 MB/s</span>
+      <button class="btn ghost danger" style="height:22px;padding:0 6px" id="btn-cancel-tx">取消</button>
+    </div>
+  </div>
+
+  <!-- Error / Empty View -->
+  <div class="err-view">
+    <div class="err-box is-daemon">
+      <h3>设备正被 ptpcamerad 占用</h3>
+      <p>macOS 系统进程 ptpcamerad 独占了 ONYX Leaf3 的 MTP 接口。驴马不会自动停用系统进程；请先结束占用（退出正在使用设备的应用，或由你手动停用 ptpcamerad），再点重试连接。停用期间「照片」连不上设备。</p>
+      <div class="err-acts">
+        <button class="btn primary" data-recover>重试连接</button>
+        <button class="btn" data-open-diag>查看诊断</button>
+      </div>
+    </div>
+    <div class="err-box is-occupied">
+      <h3>设备正被 OpenMTP 占用</h3>
+      <p>ONYX Leaf3 的 MTP 接口当前由 OpenMTP（pid 50249）独占。请先退出 OpenMTP，再点击重试连接。</p>
+      <div class="err-acts">
+        <button class="btn primary" data-recover>重试连接</button>
+        <button class="btn" data-open-diag>查看诊断</button>
+      </div>
+    </div>
+    <div class="err-box is-mode">
+      <h3>ONYX Leaf3 未开启「文件传输」</h3>
+      <p>设备已通过 USB 接入，但处于 ADB / 仅充电模式，未暴露 MTP 接口。请在设备下拉通知栏点击 USB 选项并选择「文件传输」。</p>
+      <div class="err-acts">
+        <button class="btn primary" data-recover>我已切换，重新检测</button>
+        <button class="btn" data-open-diag>查看诊断</button>
+      </div>
+    </div>
+    <div class="err-box is-gone">
+      <h3>ONYX Leaf3 已断开连接</h3>
+      <p>设备在传输期间失去响应（可能因拔线、锁屏或休眠）。重新连接 USB 后将自动重连；未完成传输已安全终止且无残缺文件。</p>
+      <div class="err-acts">
+        <button class="btn primary" data-recover>模拟重新接入</button>
+        <button class="btn" data-open-diag>查看诊断</button>
+      </div>
+    </div>
+    <div class="err-box is-empty">
+      <h3>等待 MTP 设备插入</h3>
+      <p>通过 USB 连接安卓手机或电纸书后，设备及其全部存储会自动出现在此处。无需安装驱动，也不需要管理员权限。</p>
+      <div class="err-acts">
+        <button class="btn primary" data-recover>模拟插入 ONYX Leaf3</button>
+        <button class="btn" data-open-diag>查看诊断</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⌘K Quick Move Modal -->
+  <div class="modal-mask" id="cmdk-mask">
+    <div class="cmd-panel">
+      <input class="cmd-input" id="cmdk-input" placeholder="将选中项移动到…（输入存储或目录名，回车执行）">
+      <div class="cmd-list" id="cmdk-list">
+        <div class="cmd-item first" data-target="boox:金融">boox / Books / 金融 <span>同卷瞬移</span></div>
+        <div class="cmd-item" data-target="boox:漫画">boox / Books / 漫画 <span>同卷瞬移</span></div>
+        <div class="cmd-item" data-target="boox:杂说">boox / Books / 杂说 <span>同卷瞬移</span></div>
+        <div class="cmd-item" data-target="internal:Download">内部共享存储 / Download <span>跨卷搬运 · 余 6.6 GB</span></div>
+        <div class="cmd-item" data-target="mac:Downloads">Mac 本地 / ~/Downloads <span>导出到 Mac</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Diagnostics Drawer -->
+  <div class="modal-mask" id="diag-mask">
+    <div class="diag-panel">
+      <div class="diag-head">
+        <h4>诊断快照（lvma-engine）</h4>
+        <button class="btn ghost" id="btn-close-diag">关闭 Esc</button>
+      </div>
+      <pre class="diag-pre mono">{
+  "verdict": "Ready",
+  "devices": [{ "manufacturer": "ONYX", "model": "Leaf3", "location_id": 182452224 }],
+  "storages": [
+    { "description": "内部共享存储空间", "free_gb": 6.6, "total_gb": 24.6, "writable": true },
+    { "description": "boox", "free_gb": 104.7, "total_gb": 126.4, "writable": true }
+  ],
+  "mtp_interface_owner": null,
+  "daemon": { "service": "com.apple.ptpcamerad", "enabled": true, "is_running": false }
+}</pre>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button class="btn" id="btn-copy-diag">复制 JSON</button>
+        <button class="btn primary" id="btn-export-diag">导出诊断文件…</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="statusbar">
+    <span class="mono">ONYX Leaf3 · 内置余 6.6 / 24.6 GB · boox 余 104.7 / 126.4 GB</span>
+    <div>
+      <kbd>⌘\</kbd>单/双栏
+      <span style="margin:0 5px;opacity:.4">·</span>
+      <kbd>Tab</kbd>切栏
+      <span style="margin:0 5px;opacity:.4">·</span>
+      <kbd>⌘C</kbd>复制
+      <span style="margin:0 5px;opacity:.4">·</span>
+      <kbd>⌘⌥V</kbd>移动
+      <span style="margin:0 5px;opacity:.4">·</span>
+      <kbd>⌘K</kbd>速移
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <div class="note-box">
+    <b>彻底取消左侧窄栏，1024px 全宽给表格</b>
+    把原来的左侧目录树彻底上移成每栏表格正上方的「两层紧凑小 Tab」：上层是存储卷（Mac / 内置 / boox，自带容量微条），下层是常用目录 Tab（Books / 金融 / 漫画 / Download）。
+  </div>
+  <div class="note-box">
+    <b>纯正 Total Commander 基因</b>
+    每栏自带驱动器栏 + 目录标签页，左右各得 496px 净宽；切回单栏（⌘\）时直接享满 1024px 宽度，交互心智完全统一。
+  </div>
+  <div class="note-box">
+    <b>试一试这些操作</b>
+    点击左右两栏各自的「存储 Tab」和「目录 Tab」自由组合（如左 Mac ↔ 右 boox，或左 内置 ↔ 右 boox），按 Tab 切焦点，按 ⌘C 复制、⌘⌥V 移动（F5/F6 作 TC 兼容备选）。
+  </div>
+</div>
+
+<script>
+const VOLUMES = [
+  { id: "mac", name: "Mac", cap: "本地", pct: 0, warn: false, dirs: ["Downloads", "Desktop"] },
+  { id: "internal", name: "内置", cap: "余 6.6G", pct: 73, warn: true, dirs: ["Download", "DCIM"] },
+  { id: "boox", name: "boox", cap: "余 104.7G", pct: 17, warn: false, dirs: ["Books", "金融", "漫画", "杂说"] }
+];
+
+const STORE = {
+  "mac:Downloads": [
+    { ext: "epub", name: "《诡秘之主》爱潜水的乌贼【丹青制作】v2.0.epub", size: "19.0 MB", kind: "EPUB", date: "12-24 14:20", sel: true },
+    { ext: "pdf", name: "2026_高清扫描全集_合订本.pdf", size: "4.42 GB", kind: "PDF", date: "12-24 11:05" },
+    { ext: "pdf", name: "《科学的广告》.pdf", size: "8.1 MB", kind: "PDF", date: "12-23 19:40" },
+    { ext: "epub", name: "《原则：应对变化中的世界秩序》.epub", size: "11.6 MB", kind: "EPUB", date: "12-22 21:18" },
+    { ext: "mobi", name: "Project_Hail_Mary_Andy_Weir.mobi", size: "6.9 MB", kind: "MOBI", date: "12-20 09:30" },
+    { ext: "pdf", name: ".DS_Store", size: "6 KB", kind: "隐藏", date: "12-24 14:20", hidden: true }
+  ],
+  "mac:Desktop": [
+    { ext: "pdf", name: "2026_年度书单整理.pdf", size: "3.4 MB", kind: "PDF", date: "12-24 09:12", sel: true },
+    { ext: "epub", name: "设计心理学_增订版.epub", size: "9.8 MB", kind: "EPUB", date: "12-21 16:40" }
+  ],
+  "boox:Books": [
+    { folder: true, name: "金融", size: "—", kind: "文件夹", date: "09-26 09:50" },
+    { folder: true, name: "漫画", size: "—", kind: "文件夹", date: "11-02 21:14" },
+    { folder: true, name: "杂说", size: "—", kind: "文件夹", date: "12-01 23:40" },
+    { ext: "pdf", name: "《复盘高手》.pdf", size: "12.4 MB", kind: "PDF", date: "09-26 09:50", sel: true },
+    { ext: "pdf", name: "《科学的广告》.pdf", size: "8.1 MB", kind: "PDF", date: "06-12 14:31" },
+    { ext: "epub", name: "《明克街13号》.epub", size: "21.3 MB", kind: "EPUB", date: "10-19 22:48" },
+    { ext: "pdf", name: "《读书》杂志 1979–2008_.pdf", size: "15.6 MB", kind: "PDF", date: "03-22 08:16" },
+    { ext: "epub", name: "1Q84 BOOK1_村上春树.epub", size: "11.2 MB", kind: "EPUB", date: "07-14 16:20" },
+    { ext: "mobi", name: "13·67 - Chen Hao Ji.mobi", size: "14.9 MB", kind: "MOBI", date: "05-09 12:04" },
+    { ext: "epub", name: "白色绵羊里的黑色绵羊_双雪涛.epub", size: "5.4 MB", kind: "EPUB", date: "12-14 20:09" },
+    { ext: "pdf", name: ".nomedia", size: "0 B", kind: "隐藏", date: "01-04 08:00", hidden: true }
+  ],
+  "boox:金融": [
+    { ext: "pdf", name: "《证券分析》第6版_格雷厄姆.pdf", size: "42.8 MB", kind: "PDF", date: "09-14 10:12", sel: true },
+    { ext: "epub", name: "《周期》霍华德·马克斯.epub", size: "6.4 MB", kind: "EPUB", date: "08-03 19:22" },
+    { ext: "pdf", name: "《金钱心理学》.pdf", size: "9.1 MB", kind: "PDF", date: "07-18 08:40" }
+  ],
+  "boox:漫画": [
+    { ext: "pdf", name: "灌篮高手完全版_Vol01.pdf", size: "118.4 MB", kind: "PDF", date: "11-02 21:14", sel: true },
+    { ext: "pdf", name: "灌篮高手完全版_Vol02.pdf", size: "121.0 MB", kind: "PDF", date: "11-02 21:15" }
+  ],
+  "boox:杂说": [
+    { ext: "epub", name: "《万历十五年》黄仁宇.epub", size: "3.2 MB", kind: "EPUB", date: "12-01 23:40", sel: true },
+    { ext: "epub", name: "《置身事内》兰小欢.epub", size: "5.1 MB", kind: "EPUB", date: "11-19 14:05" }
+  ],
+  "internal:Download": [
+    { ext: "pdf", name: "BOOX_Leaf3_固件更新说明_v3.5.4.pdf", size: "4.2 MB", kind: "PDF", date: "12-21 15:40", sel: true },
+    { ext: "epub", name: "临时待归档_设计心理学4.epub", size: "14.1 MB", kind: "EPUB", date: "12-22 21:08" },
+    { ext: "pdf", name: "2026_季度阅读清单扫描版.pdf", size: "38.5 MB", kind: "PDF", date: "12-23 09:11" }
+  ],
+  "internal:DCIM": [
+    { ext: "pdf", name: "屏幕截图_20251220_阅读批注.pdf", size: "2.8 MB", kind: "PDF", date: "12-20 11:20", sel: true },
+    { ext: "pdf", name: "会议白板手写导出.pdf", size: "5.6 MB", kind: "PDF", date: "12-19 17:45" }
+  ]
+};
+
+const win = document.getElementById("win");
+const paneLeft = document.getElementById("pane-left");
+const paneRight = document.getElementById("pane-right");
+const searchEl = document.getElementById("search");
+
+const paneState = {
+  left: { vol: "mac", dir: "Downloads" },
+  right: { vol: "boox", dir: "Books" }
+};
+let activeSide = "left";
+let showHidden = false;
+
+function keyOf(side) { return `${paneState[side].vol}:${paneState[side].dir}`; }
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(showToast._tid);
+  showToast._tid = setTimeout(() => t.classList.remove("show"), 2000);
+}
+
+function renderPane(side) {
+  const st = paneState[side];
+  const vtabsEl = document.getElementById(`vtabs-${side}`);
+  const dtabsEl = document.getElementById(`dtabs-${side}`);
+  const rowsEl = document.getElementById(`rows-${side}`);
+
+  // 1. Storage Volume Tabs
+  vtabsEl.innerHTML = VOLUMES.map(v => {
+    const active = v.id === st.vol ? "active" : "";
+    const bar = v.pct ? `<div class="v-tab-bar ${v.warn ? 'warn' : ''}"><i style="width:${v.pct}%"></i></div>` : "";
+    return `<button class="v-tab ${active}" data-side="${side}" data-vol="${v.id}">
+      <div class="v-tab-row"><span class="v-tab-name">${v.name}</span><span class="v-tab-cap mono">${v.cap}</span></div>
+      ${bar}
+    </button>`;
+  }).join("") + `<div class="vol-tabs-right mono" id="cnt-${side}"></div>`;
+
+  // 2. Directory Tabs for current volume
+  const volObj = VOLUMES.find(v => v.id === st.vol);
+  dtabsEl.innerHTML = volObj.dirs.map(d => {
+    const k = `${st.vol}:${d}`;
+    const c = (STORE[k] || []).filter(i => showHidden || !i.hidden).length;
+    return `<button class="d-tab ${d === st.dir ? 'active' : ''}" data-side="${side}" data-dir="${d}">
+      <svg class="ic ic-folder" style="width:12px;height:12px"><use href="#i-folder"/></svg>${d}<span class="cnt mono">${c}</span>
+    </button>`;
+  }).join("") + `<div class="dir-tabs-r">
+    <button class="tiny-toggle ${showHidden ? 'on' : ''}" data-toggle-hidden title="显示/隐藏以 . 开头的条目 (⌘.)">隐藏项</button>
+  </div>`;
+
+  // 3. File Rows
+  const key = keyOf(side);
+  const q = side === activeSide ? searchEl.value.trim().toLowerCase() : "";
+  const raw = STORE[key] || [];
+  const list = raw.filter(it => (showHidden || !it.hidden) && (!q || it.name.toLowerCase().includes(q)));
+  document.getElementById(`cnt-${side}`).textContent = `${list.length} 项`;
+
+  rowsEl.innerHTML = list.map(it => {
+    const ic = it.folder
+      ? `<svg class="ic ic-folder"><use href="#i-folder"/></svg>`
+      : `<svg class="ic ic-${it.ext || 'pdf'}"><use href="#i-doc"/></svg>`;
+    return `<div class="row ${it.sel ? 'selected' : ''} ${it.hidden ? 'hidden-file' : ''}" data-side="${side}" data-name="${it.name}">
+      <div class="r-name">${ic}<span>${it.name}</span></div>
+      <div class="r-size mono">${it.size}</div>
+      <div class="r-kind col-kind">${it.kind}</div>
+      <div class="r-date mono">${it.date}</div>
+    </div>`;
+  }).join("");
+}
+
+function renderAll() {
+  paneLeft.classList.toggle("active", activeSide === "left");
+  paneLeft.classList.toggle("inactive", activeSide !== "left");
+  paneRight.classList.toggle("active", activeSide === "right");
+  paneRight.classList.toggle("inactive", activeSide !== "right");
+  renderPane("left");
+  renderPane("right");
+}
+
+function setLayout(l) {
+  win.dataset.layout = l;
+  document.querySelectorAll("#layout-switch button").forEach(b => b.classList.toggle("active", b.dataset.l === l));
+  if (l === "single") {
+    activeSide = "left";
+    if (paneState.left.vol === "mac") { paneState.left.vol = "boox"; paneState.left.dir = "Books"; }
+  } else {
+    if (keyOf("left") === keyOf("right")) { paneState.left.vol = "mac"; paneState.left.dir = "Downloads"; }
+  }
+  renderAll();
+}
+
+function setState(s) {
+  win.dataset.state = s;
+  document.getElementById("state-sel").value = s;
+}
+
+function transferSelected(mode, forcedFrom) {
+  const fromSide = forcedFrom || activeSide;
+  const toSide = fromSide === "left" ? "right" : "left";
+  const fromKey = keyOf(fromSide);
+  const toKey = keyOf(toSide);
+  if (fromKey === toKey) { showToast("左右两栏目录相同，请先切换目标栏目录"); return; }
+  const src = STORE[fromKey] || [];
+  const item = src.find(i => i.sel && !i.folder) || src.find(i => !i.folder);
+  if (!item) { showToast("请先选中一个文件"); return; }
+
+  const dst = STORE[toKey];
+  if (dst.some(i => i.name === item.name)) {
+    setState("conflict");
+    showToast(`目标已存在同名文件：${item.name}`);
+    return;
+  }
+  dst.unshift({ ...item, sel: false });
+  if (mode === "move") {
+    const idx = src.indexOf(item);
+    if (idx >= 0) src.splice(idx, 1);
+  }
+  document.getElementById("tx-label").textContent = item.name;
+  setState("transfer");
+  renderAll();
+  showToast(`${mode === "move" ? "移动" : "复制"}「${item.name}」→ ${toKey}`);
+}
+
+// Event delegation for both panes
+[paneLeft, paneRight].forEach(pane => {
+  pane.addEventListener("mousedown", () => {
+    if (activeSide !== pane.dataset.side) {
+      activeSide = pane.dataset.side;
+      renderAll();
+    }
+  });
+  pane.addEventListener("click", (e) => {
+    const vtab = e.target.closest(".v-tab");
+    if (vtab) {
+      const side = vtab.dataset.side;
+      const volId = vtab.dataset.vol;
+      const volObj = VOLUMES.find(v => v.id === volId);
+      paneState[side].vol = volId;
+      paneState[side].dir = volObj.dirs[0];
+      activeSide = side;
+      renderAll();
+      return;
+    }
+    const dtab = e.target.closest(".d-tab");
+    if (dtab) {
+      const side = dtab.dataset.side;
+      paneState[side].dir = dtab.dataset.dir;
+      activeSide = side;
+      renderAll();
+      return;
+    }
+    if (e.target.closest("[data-toggle-hidden]")) {
+      showHidden = !showHidden;
+      renderAll();
+      return;
+    }
+    const row = e.target.closest(".row");
+    if (row) {
+      const side = row.dataset.side;
+      const list = STORE[keyOf(side)] || [];
+      if (!e.metaKey) list.forEach(i => i.sel = false);
+      const target = list.find(i => i.name === row.dataset.name);
+      if (target) target.sel = !e.metaKey ? true : !target.sel;
+      activeSide = side;
+      renderAll();
+    }
+  });
+});
+
+searchEl.addEventListener("input", renderAll);
+
+document.getElementById("layout-switch").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-l]");
+  if (b) setLayout(b.dataset.l);
+});
+
+document.getElementById("br-copy-r").addEventListener("click", () => transferSelected("copy", "left"));
+document.getElementById("br-copy-l").addEventListener("click", () => transferSelected("copy", "right"));
+document.getElementById("br-swap").addEventListener("click", () => {
+  const tmp = { ...paneState.left };
+  paneState.left = { ...paneState.right };
+  paneState.right = tmp;
+  renderAll();
+  showToast("已互换左右栏路径");
+});
+document.getElementById("fn-copy").addEventListener("click", () => transferSelected("copy"));
+document.getElementById("fn-move").addEventListener("click", () => transferSelected("move"));
+document.getElementById("fn-mkdir").addEventListener("click", () => {
+  STORE[keyOf(activeSide)].unshift({ folder: true, name: "新建文件夹", size: "—", kind: "文件夹", date: "刚刚", sel: true });
+  renderAll();
+  showToast("已在活动栏新建文件夹");
+});
+document.getElementById("btn-mkdir").addEventListener("click", () => document.getElementById("fn-mkdir").click());
+
+function deleteSelected() {
+  const list = STORE[keyOf(activeSide)];
+  const idx = list.findIndex(i => i.sel);
+  if (idx < 0) return;
+  const [removed] = list.splice(idx, 1);
+  renderAll();
+  showToast(`已删除：${removed.name}`);
+}
+document.getElementById("fn-del").addEventListener("click", deleteSelected);
+document.getElementById("btn-del").addEventListener("click", deleteSelected);
+
+document.getElementById("tx-toggle").addEventListener("click", () => document.getElementById("tx-drawer").classList.toggle("open"));
+document.getElementById("btn-cancel-tx").addEventListener("click", () => {
+  document.getElementById("tx-drawer").classList.remove("open");
+  setState("normal");
+  showToast("已取消传输，设备无残缺文件");
+});
+document.querySelectorAll("[data-resolve]").forEach(b => b.addEventListener("click", () => {
+  setState("transfer");
+  showToast(`已选择「${b.textContent}」，继续传输`);
+}));
+document.querySelectorAll("[data-recover]").forEach(b => b.addEventListener("click", () => setState("normal")));
+
+const cmdkMask = document.getElementById("cmdk-mask");
+const diagMask = document.getElementById("diag-mask");
+document.getElementById("btn-cmdk").addEventListener("click", () => {
+  cmdkMask.classList.add("open");
+  document.getElementById("cmdk-input").focus();
+});
+cmdkMask.addEventListener("click", (e) => {
+  if (e.target === cmdkMask) cmdkMask.classList.remove("open");
+  const item = e.target.closest(".cmd-item");
+  if (item) {
+    cmdkMask.classList.remove("open");
+    setState("transfer");
+    showToast(`已发起移动 → ${item.dataset.target}`);
+  }
+});
+document.getElementById("btn-diag").addEventListener("click", () => diagMask.classList.add("open"));
+document.querySelectorAll("[data-open-diag]").forEach(b => b.addEventListener("click", () => diagMask.classList.add("open")));
+document.getElementById("btn-close-diag").addEventListener("click", () => diagMask.classList.remove("open"));
+diagMask.addEventListener("click", (e) => { if (e.target === diagMask) diagMask.classList.remove("open"); });
+document.getElementById("btn-copy-diag").addEventListener("click", () => { diagMask.classList.remove("open"); showToast("诊断 JSON 已复制到剪贴板"); });
+document.getElementById("btn-export-diag").addEventListener("click", () => { diagMask.classList.remove("open"); showToast("已导出 lvma-diagnostics.json"); });
+
+document.getElementById("theme-grp").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-v]");
+  if (!b) return;
+  document.querySelectorAll("#theme-grp button").forEach(x => x.classList.remove("active"));
+  b.classList.add("active");
+  document.body.dataset.theme = b.dataset.v;
+});
+document.getElementById("accent-grp").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-v]");
+  if (!b) return;
+  document.querySelectorAll("#accent-grp button").forEach(x => x.classList.remove("active"));
+  b.classList.add("active");
+  document.body.dataset.accent = b.dataset.v;
+});
+document.getElementById("state-sel").addEventListener("change", (e) => setState(e.target.value));
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { cmdkMask.classList.remove("open"); diagMask.classList.remove("open"); return; }
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.key === "Tab" && win.dataset.layout === "dual") {
+    e.preventDefault();
+    activeSide = activeSide === "left" ? "right" : "left";
+    renderAll();
+  } else if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+    e.preventDefault();
+    setLayout(win.dataset.layout === "dual" ? "single" : "dual");
+  } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    cmdkMask.classList.add("open");
+    document.getElementById("cmdk-input").focus();
+  } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") {
+    e.preventDefault();
+    diagMask.classList.toggle("open");
+  } else if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c" && win.dataset.layout === "dual") {
+    e.preventDefault();
+    transferSelected("copy");
+  } else if ((e.metaKey || e.ctrlKey) && e.altKey && e.key.toLowerCase() === "v" && win.dataset.layout === "dual") {
+    e.preventDefault();
+    transferSelected("move");
+  } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "n") {
+    e.preventDefault();
+    document.getElementById("fn-mkdir").click();
+  } else if ((e.metaKey || e.ctrlKey) && e.key === "Backspace") {
+    e.preventDefault();
+    deleteSelected();
+  } else if (e.key === "F5" && win.dataset.layout === "dual") {
+    e.preventDefault();
+    transferSelected("copy");
+  } else if (e.key === "F6" && win.dataset.layout === "dual") {
+    e.preventDefault();
+    transferSelected("move");
+  }
+});
+
+renderAll();
+</script>
+</body>
+</html>

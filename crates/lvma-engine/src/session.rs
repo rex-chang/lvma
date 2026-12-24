@@ -353,6 +353,31 @@ pub(crate) async fn place_object(
     device_copy_then_delete(device, object, destination, hooks).await
 }
 
+/// 把对象复制到目标文件夹，返回新副本的句柄。目标里已有同名条目时由上层先处理掉。
+pub(crate) async fn copy_object(
+    device: &MtpDevice,
+    object: ObjectRef,
+    destination: ObjectRef,
+    hooks: PlaceHooks,
+) -> Result<ObjectHandle, PlaceFailure> {
+    if hooks.skip_copy {
+        return Err(PlaceFailure::Unsupported);
+    }
+    let storage = storage_of(device, object.storage_id)
+        .await
+        .map_err(PlaceFailure::Failed)?;
+    let new_storage =
+        (object.storage_id != destination.storage_id).then_some(destination.storage());
+    match storage
+        .copy_object(object.handle(), destination.handle(), new_storage)
+        .await
+    {
+        Ok(handle) => Ok(handle),
+        Err(error) if is_unsupported(&error) => Err(PlaceFailure::Unsupported),
+        Err(error) => Err(PlaceFailure::Failed(classify(&error))),
+    }
+}
+
 /// 设备既不支持移动也不支持复制：上层要改用“经本机中转”。
 #[derive(Debug)]
 pub(crate) enum PlaceFailure {

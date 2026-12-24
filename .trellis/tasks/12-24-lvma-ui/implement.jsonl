@@ -1,0 +1,5 @@
+{"file": "design-demos/lvma-ui-spec.md", "reason": "Split Graphite 界面规范：布局、色值、状态映射、快捷键"}
+{"file": "design-demos/lvma-split-graphite-hifi.html", "reason": "高保真稿与交互原型（含 8 个状态、主题与强调色切换）"}
+{"file": ".trellis/tasks/12-24-lvma-ui/design.md", "reason": "界面实现设计：NSH 工程结构、nshm 桥、状态流、验证方式"}
+{"file": ".trellis/tasks/12-24-lvma-mtp-app/spike/S4-report.md", "reason": "NSH v0.11.0 能力与限制（拖出、pointerEvents、numberOfLines、测试宿主缺口）"}
+{"file": ".trellis/tasks/12-24-lvma-engine/design.md", "reason": "引擎公开命令与事件契约"}

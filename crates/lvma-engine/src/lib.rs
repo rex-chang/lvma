@@ -33,10 +33,10 @@ pub use engine::{Engine, EventReceiver};
 pub use error::{Failure, FailureKind};
 pub use event::{Event, SessionState};
 pub use model::{
-    ConflictChoice, ConflictPolicy, DeleteReport, DeviceInfo, DeviceKey, DeviceTimestamp, Entry,
-    ItemResult, ListOptions, MoveItem, MoveOutcome, MoveReport, MoveRoute, ObjectRef, ROOT_HANDLE,
-    SessionInfo, SkipReason, StorageInfo, Thumbnail, TransferItem, TransferOptions,
-    TransferOutcome, TransferProgress, TransferReport,
+    ConflictChoice, ConflictPolicy, CopyItem, CopyOutcome, CopyReport, CopyRoute, DeleteReport,
+    DeviceInfo, DeviceKey, DeviceTimestamp, Entry, ItemResult, ListOptions, MoveItem, MoveOutcome,
+    MoveReport, MoveRoute, ObjectRef, ROOT_HANDLE, SessionInfo, SkipReason, StorageInfo, Thumbnail,
+    TransferItem, TransferOptions, TransferOutcome, TransferProgress, TransferReport,
 };
 pub use probe::{
     DaemonState, RealSystemProbe, SystemProbe, SystemSnapshot, UsbDeviceReport, UsbInterfaceReport,
