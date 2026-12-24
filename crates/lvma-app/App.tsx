@@ -30,7 +30,7 @@ async function refreshDevices() {
 function App() {
   refreshDevices();
   return (
-    <View style={{ flex: 1, width: WINDOW_WIDTH, height: WINDOW_HEIGHT, backgroundColor: "#1c1d21" }}>
+    <View style={{ flex: 1, backgroundColor: "#1c1d21" }}>
       <View
         style={{
           height: TOPBAR_HEIGHT,
@@ -71,4 +71,13 @@ function App() {
   );
 }
 
-mount(() => <Window id="main">{App}</Window>);
+mount(() => (
+  <Window
+    id="main"
+    title="驴马"
+    defaultSize={{ width: WINDOW_WIDTH, height: WINDOW_HEIGHT }}
+    minSize={{ width: 880, height: 540 }}
+  >
+    {App}
+  </Window>
+));
