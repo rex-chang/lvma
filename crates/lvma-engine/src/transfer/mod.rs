@@ -38,7 +38,17 @@ pub(crate) struct ConflictGate {
 
 impl ConflictGate {
     pub(crate) fn new(policy: ConflictPolicy) -> Self {
-        Self { policy }
+        Self {
+            policy,
+            cancel: None,
+        }
+    }
+
+    pub(crate) fn with_cancel(policy: ConflictPolicy, cancel: Arc<AtomicBool>) -> Self {
+        Self {
+            policy,
+            cancel: Some(cancel),
+        }
     }
 
     pub(crate) async fn decide(
