@@ -1,5 +1,5 @@
 // 主题令牌：深/浅两套中性色 + 四个强调色，数值与 design-demos/lvma-ui-spec.md 一致。
-import { signal, Storage } from "nsh";
+import { setColorScheme, signal, Storage } from "nsh";
 
 export type ThemeMode = "dark" | "light";
 export type AccentName = "sky" | "emerald" | "amber" | "graphite";
@@ -151,10 +151,12 @@ export async function loadThemePrefs() {
   } catch {
     // 存储不可用时保持默认
   }
+  setColorScheme(theme().mode);
 }
 
 export function setThemeMode(mode: ThemeMode) {
   theme.set(buildTheme(mode, theme().accentName));
+  setColorScheme(mode);
   void Storage.setItem(THEME_KEY, mode).catch(() => {});
 }
 
