@@ -116,12 +116,15 @@ pub struct TransferOptions {
     pub verify: bool,
 }
 
+impl TransferOptions {
+    pub fn new(conflict: ConflictPolicy, verify: bool) -> Self {
+        Self { conflict, verify }
+    }
+}
+
 impl Default for TransferOptions {
     fn default() -> Self {
-        Self {
-            conflict: ConflictPolicy::Ask,
-            verify: false,
-        }
+        Self::new(ConflictPolicy::Ask, false)
     }
 }
 

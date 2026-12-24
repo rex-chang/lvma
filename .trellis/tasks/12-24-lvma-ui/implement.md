@@ -111,4 +111,14 @@ rm -rf "$HOST" "$DATA"
   cd ../.. && cargo fmt --check && cargo clippy -p lvma-engine --all-targets && cargo test -p lvma-engine --test e2e   # ✓
   ```
 - release 重打包并覆盖 `/Applications/驴马.app`，启动后 `UsbExclusiveOwner = pid …, App`，真实 BOOX 已连接；菜单可用。
-- 仍未做：真机写入验收、外部 Finder 拖入悬停、分发签名、旧阶段复选框与 PRD 验收归档。
+- 仍未做：外部 Finder 拖入悬停、分发签名、旧阶段复选框与 PRD 验收归档（真机写入在阶段 10 完成）。
+
+## 阶段 10：真机写入验收（2026-12-24，用户授权）
+
+- 用户授权后暂停 `/Applications/驴马.app`（释放 `MTP@0`），仅通过 `lvma-engine` 公开 API 在 BOOX `boox` 存储根目录新建 `/lvma-spike/` 并写一个 1 MiB 文件；不动守护进程；结束删掉整个 `/lvma-spike/` 并比对根目录快照。
+- 工具：`crates/lvma-engine/examples/real-device-write.rs`（必须显式 `LVMA_DEVICE_SERIAL`；`lvma-spike` 已存在则拒绝；失败也清理；结束时快照比对）。运行：
+  ```sh
+  LVMA_DEVICE_SERIAL=<DEVICE_SERIAL> cargo run -p lvma-engine --example real-device-write
+  ```
+- 结果：`RESULT: PASS`、`exit=0`。新建 328 ms；上传 1 MiB 含 `verify` 读回校验 185 ms；列目录 9 ms；下载逐字节一致 37 ms；建 `inside` 并移入（`MoveRoute::SameStorage`）92 ms；重命名 13 ms；清理后根目录 20 项与快照一致、`/lvma-spike` 不存在。日志 `spike/s3-engine-real.log`，S3 报告已补该节。
+- 备注：验证的是 app 共用的引擎路径，不是真机窗口 UI 驱动；`ptpcamerad` 前后 `not running` / `runs = 1`。验收后重启 `/Applications/驴马.app`（服务 `lvma-installed`），`UsbExclusiveOwner = pid …, App`。

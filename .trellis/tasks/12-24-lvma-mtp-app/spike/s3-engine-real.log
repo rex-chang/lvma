@@ -1,0 +1,22 @@
+# 真机写入验收（lvma-engine） 2026-12-24T10:42:41Z
+serial=<DEVICE_SERIAL> storage=boox dir=/lvma-spike
+MTP@0 before owner=[]
+已连接：Some("ONYX") Some("BENGAL-IDP _SN:<DEVICE_SN>")
+存储 boox 根目录：20 项，快照已记录；lvma-spike 不存在
+本机测试文件：/var/folders/9z/mfds1v3x57n_tm5xpwg_df440000gn/T/lvma-write-70558/lvma-one.bin（1048576 字节）
+第 1 步 新建 /lvma-spike                     通过（328 ms）
+第 2 步 上传 1 MiB（含读回校验）                    通过（185 ms）
+    设备上：lvma-one.bin（1048576 字节）
+第 3 步 列目录确认设备上的文件                        通过（9 ms）
+    下载 1048576 字节，逐字节一致
+第 4 步 下载回本机并比对                           通过（37 ms）
+    移动路径：SameStorage，落地名：lvma-one.bin
+第 5 步 建子文件夹并移入                           通过（92 ms）
+    重命名后：lvma-renamed.bin（1048576 字节）
+第 6 步 重命名                                通过（13 ms）
+清理：已删除 文件（lvma-renamed.bin）
+清理：已删除 子文件夹（inside）
+清理：已删除 /lvma-spike（lvma-spike）
+根目录 20 项与快照逐一一致；lvma-spike 不存在：true
+RESULT: PASS
+exit=0

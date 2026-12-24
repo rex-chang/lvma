@@ -69,3 +69,22 @@ Close other applications that may own the USB device, such as Photos, Android Fi
 | AC6 三种冲突处理 | 不覆盖，本来就是引擎的事 |
 | AC8 传输中拔线 | 不覆盖，按你的决定不做 |
 | “上千条目的目录” | 不覆盖。这台设备上最大的目录只有 149 项 |
+
+## 补充：lvma-engine 真机写入验收（2026-12-24 18:42，用户授权）
+
+用户「授权真机写入」后，用引擎公开 API（与 app 相同代码路径，不是 mtp-rs CLI）再跑了一遍最小范围：`boox` 存储根目录下新建 `/lvma-spike/`，写入一个 1 MiB 文件，依次上传（`verify: true` 读回校验）、列目录确认、下载回本机逐字节比对、建子文件夹 `/lvma-spike/inside` 并移入（`MoveRoute::SameStorage`）、重命名、删除文件和目录；一开始要求根目录不存在 `lvma-spike`，期间失败也会清理，最后比对根目录快照。
+
+| 步骤 | 结果 | 用时 |
+|------|------|------|
+| 新建 `/lvma-spike` | 通过 | 328 ms |
+| 上传 1 MiB，`verified` 读回校验通过 | 通过 | 185 ms |
+| 列目录确认 `lvma-one.bin`（1048576 字节） | 通过 | 9 ms |
+| 下载回本机，逐字节一致 | 通过 | 37 ms |
+| 建子文件夹并移入（`SameStorage`） | 通过，原位置没有该文件 | 92 ms |
+| 重命名 `lvma-renamed.bin` | 通过，旧名字不在 | 13 ms |
+| 清理并比对快照 | 文件、`inside`、`lvma-spike` 均删除；根目录 20 项与快照逐一一致 | — |
+
+- 输出：`RESULT: PASS`、`exit=0`；完整日志在 `spike/s3-engine-real.log`。
+- 运行：`LVMA_DEVICE_SERIAL=<DEVICE_SERIAL> cargo run -p lvma-engine --example real-device-write`（示例必须显式给序列号，`/lvma-spike` 已存在时拒绝运行）。
+- 前后 `ptpcamerad` 都是 `state = not running`、`runs = 1`，没有动守护进程；验收后已重启 `/Applications/驴马.app` 并重新独占 `MTP@0`。
+- 范围仍是最小：不做超过 4 GB、不做 1200 个小文件、不做拔线、不做冲突三选一（这些仍只有虚拟设备覆盖）；这一轮也没有通过真机窗口 UI 驱动写入，走的是引擎公开 API。

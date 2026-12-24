@@ -34,7 +34,7 @@
 - [ ] UI-AC5（U7）8 个状态逐一可见，文案与按钮与规范一致；守护进程占用时按钮仅为重试连接。
 - [ ] UI-AC6（U9）诊断抽屉显示并可导出 JSON，内容与 `engine.diagnose()` 一致。
 - [ ] UI-AC7（U10）从 Finder 拖入一个文件和一个文件夹，开始传输到当前目录。
-- [ ] UI-AC8 真机 BOOX：连接、看两个存储容量、浏览 `/Books`（截图工件）；真机写入需用户单独授权。
+- [x] UI-AC8 真机 BOOX：连接、看两个存储容量、浏览 `/Books`（截图工件 `e2e/stage7-real-connected.png`）；真机写入经用户授权后由 `lvma-engine` 示例 `real-device-write` 验证（`/lvma-spike` 内 1 MiB：上传校验、下载比对、移入、重命名、删除并清理，日志 `spike/s3-engine-real.log`）；未通过真机窗口 UI 驱动写入。
 - [ ] UI-AC9 自动化/半自动化工件：启动脚本、截图（深/浅、双栏/单栏、传输、冲突、至少 3 个异常状态）、复现命令写在 `e2e/`。
 
 ## Out of Scope
