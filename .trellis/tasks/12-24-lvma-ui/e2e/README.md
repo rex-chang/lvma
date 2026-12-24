@@ -33,6 +33,7 @@ N=../../.trellis/tasks/12-24-lvma-mtp-app/spike/work/nsh/bin/nsh
 | `stage5-state-daemon.png` | ptpcamerad 占用：只给「重试连接」，不碰系统进程 |
 | `stage5-state-mode.png` | 设备没在文件传输模式：「我已切换，重新检测」 |
 | `stage5-state-absent.png` | 设备不在了：「重新检测」 |
+| `stage10-release-app.png` | release 打包（`.nsh/out-release/驴马.app`）启动：真实 BOOX 已连接，带 `LVMA_E2E_VIRTUAL=1` 仍忽略调试开关 |
 | `drag-hover-folder-row.png` | 窗口内拖拽：悬停在同栏/对栏的文件夹行（行高亮 + 拖拽芯片） |
 | `drag-hover-dir-tab.png` | 悬停在目录 Tab（Tab 高亮 + 拖拽芯片） |
 | `drag-hover-pane.png` | 悬停在另一栏空白处（整栏高亮 + 「松手放到 …」提示条） |

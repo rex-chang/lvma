@@ -78,3 +78,11 @@ LVMA_E2E_VIRTUAL=1 LVMA_E2E_DATA=$DATA LVMA_E2E_HOST_DIR=$HOST "$N" test --targe
 LVMA_E2E_VIRTUAL=1 LVMA_E2E_DATA=$DATA LVMA_E2E_HOST_DIR=$HOST "$N" test DragHover.test.tsx
 rm -rf "$HOST" "$DATA"
 ```
+
+## 阶段 8：应用图标与 release 打包（2026-12-24）
+
+- [x] 图标资产（用户提供）：`design-demos/icons/lvma.icns`、`lvma-icon-1024.png`、`lvma.iconset/`（16–512@2x）。来源 `design-demos/icons/icon-dir-*.jpg` 三方向。
+- [x] `crates/lvma-app/nsh.json` 增加 `"icon": "../../design-demos/icons/lvma-icon-1024.png"`；`nsh check` 通过。
+- [x] `nsh package --target macos --out .nsh/out-release` 重建（含拖拽与语言切换代码），产出未签名 `.nsh/out-release/驴马.app`；`Contents/Resources/AppIcon.icns`（1,707,325 B，`CFBundleIconFile=AppIcon`）。
+- [x] 启动打包后的 `.app`（`Contents/MacOS/App`）并带 `LVMA_E2E_VIRTUAL=1` 运行：release 构建忽略调试变量（未注册虚拟设备），连上真实 BOOX（`UsbExclusiveOwner = pid …, App`），1024×640 界面与最新功能一致；截图 `e2e/stage10-release-app.png`，退出后已恢复受监督 dev 宿主。
+- [ ] 正式分发前签名（ad hoc `--sign -` 或 Developer ID）与安装位置（`/Applications`）待定。
