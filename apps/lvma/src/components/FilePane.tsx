@@ -1,4 +1,4 @@
-import { computed, Image, List, Scroll, signal, Text, View } from "nsh";
+import { computed, Image, List, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import type { FileEntryView } from "lvma-native";
 import {
@@ -6,6 +6,7 @@ import {
   iconUriFor,
   kindOf,
   truncateMiddle,
+  truncateMiddleVisual,
   type FileKind,
 } from "../format";
 import {
@@ -16,13 +17,15 @@ import {
   handleInternalDrop,
   layoutMode,
   leftPane,
-  openFolderOrPreview,
-  refreshPane,
+  openEntry,
   rightPane,
-  searchQuery,
+  searchQueries,
+  selectPaneEntry,
+  sortEntries,
   themeMode,
   uploadDroppedFiles,
   viewMode,
+  windowSize,
   type Side,
   type SortKey,
 } from "../store";
@@ -30,9 +33,14 @@ import type { ThemeTokens } from "../theme";
 import { getTheme } from "../theme";
 import { PaneHeader } from "./PaneHeader";
 
-const ROW_HEIGHT = 26;
+const ROW_HEIGHT = 28;
 const SIZE_COL_WIDTH = 80;
 const DATE_COL_WIDTH = 116;
+const GRID_CARD_WIDTH = 114;
+const GRID_CARD_HEIGHT = 94;
+const GRID_GAP = 8;
+const GRID_PADDING = 10;
+const GRID_ROW_HEIGHT = GRID_CARD_HEIGHT + GRID_GAP;
 
 function colorForKind(kind: FileKind, t: ThemeTokens): string {
   switch (kind) {
@@ -91,23 +99,52 @@ export function FilePane(props: { side: Side }) {
     return truncateMiddle(entry.name, 24);
   }
 
+  const query = computed(() => searchQueries()[props.side]);
+
   const filteredEntries = computed(() => {
-    const q = searchQuery().trim().toLowerCase();
+    const q = query().trim().toLowerCase();
     const list = pane().entries;
     if (q.length === 0) return list;
     return list.filter((e) => e.name.toLowerCase().includes(q));
   });
 
+  const gridColumns = computed(() => {
+    const winW = windowSize().width || 1024;
+    const paneW = layoutMode() === "dual" ? (winW - 32) / 2 : winW;
+    const available = Math.max(GRID_CARD_WIDTH, paneW - GRID_PADDING * 2);
+    return Math.max(1, Math.floor((available + GRID_GAP) / (GRID_CARD_WIDTH + GRID_GAP)));
+  });
+
+  const gridRows = computed(() => {
+    const entries = filteredEntries();
+    const cols = gridColumns();
+    const rows: FileEntryView[][] = [];
+    for (let i = 0; i < entries.length; i += cols) {
+      rows.push(entries.slice(i, i + cols));
+    }
+    return rows;
+  });
+
   const selectedSet = computed(() => new Set(pane().selectedKeys));
   const isFocusedPane = () => activeSide() === props.side;
-  const maxNameChars = () => (layoutMode() === "dual" ? 30 : 64);
+  const maxNameVisualUnits = () => {
+    const winW = windowSize().width || 1024;
+    const paneW = layoutMode() === "dual" ? (winW - 32) / 2 : winW;
+    // 扣除左右内边距(20) + 图标(14) + 间距(18) + 大小列(80) + 日期列(116) + 安全余量(22)
+    const namePx = Math.max(100, paneW - 20 - 14 - 18 - SIZE_COL_WIDTH - DATE_COL_WIDTH - 22);
+    return Math.max(16, Math.floor(namePx / 7.2));
+  };
 
   function toggleSort(key: SortKey): void {
     const sig = paneSig();
     const current = sig();
     const nextAsc = current.sortKey === key ? !current.sortAsc : key === "name";
-    sig.set({ ...current, sortKey: key, sortAsc: nextAsc });
-    void refreshPane(props.side);
+    sig.set({
+      ...current,
+      sortKey: key,
+      sortAsc: nextAsc,
+      entries: sortEntries(current.entries, key, nextAsc),
+    });
   }
 
   function sortArrow(key: SortKey): string {
@@ -115,29 +152,24 @@ export function FilePane(props: { side: Side }) {
     return pane().sortAsc ? " ▲" : " ▼";
   }
 
-  function selectEntry(entry: FileEntryView, multi: boolean): void {
-    const sig = paneSig();
-    const current = sig();
-    const key = entryKey(entry);
-    activeSide.set(props.side);
-    if (multi) {
-      const next = new Set(current.selectedKeys);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      sig.set({ ...current, selectedKeys: Array.from(next) });
-    } else {
-      sig.set({ ...current, selectedKeys: [key] });
-    }
+  function selectEntry(entry: FileEntryView, multi: boolean, range = false): void {
+    selectPaneEntry(props.side, entry, { toggle: multi, range });
   }
 
-  function handleEntryPress(entry: FileEntryView, clickCount: number, multi: boolean): void {
+  function handleEntryPress(
+    entry: FileEntryView,
+    clickCount: number,
+    multi: boolean,
+    shift: boolean,
+  ): void {
     activeSide.set(props.side);
     if (clickCount >= 2) {
-      selectEntry(entry, false);
-      void openFolderOrPreview(props.side, entry);
+      selectPaneEntry(props.side, entry, {});
+      void openEntry(props.side, entry);
+      return;
+    }
+    if (shift) {
+      selectEntry(entry, multi, true);
       return;
     }
     selectEntry(entry, multi);
@@ -163,7 +195,7 @@ export function FilePane(props: { side: Side }) {
         }}
       >
         <Text style={{ fontSize: 12, color: t().text3 }}>
-          {searchQuery().trim().length > 0 ? "没有匹配的文件" : "此目录为空"}
+          {query().trim().length > 0 ? "没有匹配的文件" : "此目录为空"}
         </Text>
       </View>
     );
@@ -316,7 +348,12 @@ export function FilePane(props: { side: Side }) {
                       }
                     }}
                     onPress={(e) =>
-                      handleEntryPress(entryAccessor(), e.clickCount, e.modifiers.platform)
+                      handleEntryPress(
+                        entryAccessor(),
+                        e.clickCount,
+                        e.modifiers.platform,
+                        e.modifiers.shift,
+                      )
                     }
                     onContextMenu={(e) =>
                       handleEntryContextMenu(entryAccessor(), e.pagePosition.x, e.pagePosition.y)
@@ -340,6 +377,7 @@ export function FilePane(props: { side: Side }) {
                       borderWidth: isDropHover() ? 1 : 0,
                       borderBottomWidth: 1,
                       borderColor: isDropHover() ? t().accentLine : t().rowLine,
+                      overflow: "hidden",
                     }}
                   >
                     <Image
@@ -353,7 +391,7 @@ export function FilePane(props: { side: Side }) {
                         color: t().text,
                       }}
                     >
-                      {truncateMiddle(entryAccessor().name, maxNameChars())}
+                      {truncateMiddleVisual(entryAccessor().name, maxNameVisualUnits())}
                     </Text>
                     <Text
                       style={{
@@ -388,141 +426,183 @@ export function FilePane(props: { side: Side }) {
               filteredEntries().length === 0 ? (
                 renderEmptyState()
               ) : (
-                <Scroll
+                <List
+                  each={gridRows()}
+                  estimatedItemSize={GRID_ROW_HEIGHT}
+                  keyExtractor={(row) => {
+                    const first = row[0];
+                    return first ? entryKey(first) : "";
+                  }}
                   style={{ flex: 1 }}
                   contentStyle={{
-                    flexDirection: "row",
-                    flexWrap: "wrap",
-                    padding: 10,
-                    gap: 8,
+                    paddingTop: GRID_PADDING,
+                    paddingBottom: GRID_PADDING,
                   }}
                 >
-                  {() =>
-                    filteredEntries().map((entry) => {
-                      const isSelected = selectedSet().has(entryKey(entry));
-                      const isDropHover = entry.isFolder && dragOverKey() === entryKey(entry);
-                      const kind = kindOf(entry.name, entry.isFolder);
-                      const tint = colorForKind(kind, t());
+                  {(rowAccessor) => (
+                    <View
+                      style={{
+                        height: GRID_ROW_HEIGHT,
+                        flexDirection: "row",
+                        alignItems: "flex-start",
+                        paddingHorizontal: GRID_PADDING,
+                        gap: GRID_GAP,
+                      }}
+                    >
+                      <Each of={rowAccessor()} key={(entry) => entryKey(entry)}>
+                        {(entryAccessor) => {
+                          const isSelected = () =>
+                            selectedSet().has(entryKey(entryAccessor()));
+                          const isDropHover = () =>
+                            entryAccessor().isFolder &&
+                            dragOverKey() === entryKey(entryAccessor());
+                          const kind = () =>
+                            kindOf(entryAccessor().name, entryAccessor().isFolder);
+                          const tint = () => colorForKind(kind(), t());
 
-                      return (
-                        <View
-                          dragValue={dragPayloadFor(entry)}
-                          dragPreview={
+                          return (
                             <View
+                              dragValue={dragPayloadFor(entryAccessor())}
+                              dragPreview={
+                                <View
+                                  style={{
+                                    backgroundColor: t().accent,
+                                    paddingHorizontal: 9,
+                                    paddingVertical: 4,
+                                    borderRadius: 5,
+                                  }}
+                                >
+                                  <Text
+                                    style={{
+                                      fontSize: 11.5,
+                                      fontWeight: "600",
+                                      color: t().accentFg,
+                                    }}
+                                  >
+                                    {dragLabelFor(entryAccessor())}
+                                  </Text>
+                                </View>
+                              }
+                              onDragEnter={() => {
+                                if (entryAccessor().isFolder) {
+                                  dragOverKey.set(entryKey(entryAccessor()));
+                                }
+                              }}
+                              onDragLeave={() => {
+                                if (dragOverKey() === entryKey(entryAccessor())) {
+                                  dragOverKey.set(null);
+                                }
+                              }}
+                              onDrop={({ value }) => {
+                                dragOverKey.set(null);
+                                const entry = entryAccessor();
+                                const cur = pane();
+                                if (entry.isFolder) {
+                                  void handleInternalDrop(String(value), {
+                                    side: props.side,
+                                    source: cur.source,
+                                    folderHandle: entry.handle,
+                                    localPath: entry.path,
+                                    label: entry.name,
+                                  });
+                                } else {
+                                  void handleInternalDrop(String(value), {
+                                    side: props.side,
+                                    source: cur.source,
+                                    folderHandle: cur.folderHandle,
+                                    localPath: cur.localPath,
+                                    label: cur.folderName,
+                                  });
+                                }
+                              }}
+                              onPress={(e) =>
+                                handleEntryPress(
+                                  entryAccessor(),
+                                  e.clickCount,
+                                  e.modifiers.platform,
+                                  e.modifiers.shift,
+                                )
+                              }
+                              onContextMenu={(e) =>
+                                handleEntryContextMenu(
+                                  entryAccessor(),
+                                  e.pagePosition.x,
+                                  e.pagePosition.y,
+                                )
+                              }
+                              hoverStyle={{
+                                backgroundColor: isSelected() ? undefined : t().elevHover,
+                              }}
                               style={{
-                                backgroundColor: t().accent,
-                                paddingHorizontal: 9,
-                                paddingVertical: 4,
-                                borderRadius: 5,
+                                width: GRID_CARD_WIDTH,
+                                height: GRID_CARD_HEIGHT,
+                                padding: 9,
+                                borderRadius: 7,
+                                gap: 6,
+                                alignItems: "center",
+                                backgroundColor: isDropHover()
+                                  ? t().accentSoft
+                                  : isSelected()
+                                    ? isFocusedPane()
+                                      ? t().rowSel
+                                      : t().rowSelDim
+                                    : t().elev,
+                                borderWidth: 1,
+                                borderColor:
+                                  isDropHover() || isSelected()
+                                    ? t().accentLine
+                                    : t().border,
                               }}
                             >
-                              <Text style={{ fontSize: 11.5, fontWeight: "600", color: t().accentFg }}>
-                                {dragLabelFor(entry)}
+                              <View
+                                style={{
+                                  width: 44,
+                                  height: 36,
+                                  borderRadius: 6,
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  backgroundColor: t().surfaceDim,
+                                  borderWidth: 1,
+                                  borderColor: tint(),
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    fontSize: 10,
+                                    fontWeight: "700",
+                                    color: tint(),
+                                  }}
+                                >
+                                  {badgeLabelForKind(kind(), entryAccessor().name)}
+                                </Text>
+                              </View>
+                              <Text
+                                style={{
+                                  fontSize: 11.5,
+                                  color: t().text,
+                                  textAlign: "center",
+                                }}
+                              >
+                                {truncateMiddle(entryAccessor().name, 14)}
+                              </Text>
+                              <Text
+                                style={{
+                                  fontSize: 10,
+                                  color: t().text3,
+                                  fontVariant: ["tabular-nums"],
+                                }}
+                              >
+                                {entryAccessor().isFolder
+                                  ? "文件夹"
+                                  : formatBytes(entryAccessor().size)}
                               </Text>
                             </View>
-                          }
-                          onDragEnter={() => {
-                            if (entry.isFolder) dragOverKey.set(entryKey(entry));
-                          }}
-                          onDragLeave={() => {
-                            if (dragOverKey() === entryKey(entry)) dragOverKey.set(null);
-                          }}
-                          onDrop={({ value }) => {
-                            dragOverKey.set(null);
-                            const cur = pane();
-                            if (entry.isFolder) {
-                              void handleInternalDrop(String(value), {
-                                side: props.side,
-                                source: cur.source,
-                                folderHandle: entry.handle,
-                                localPath: entry.path,
-                                label: entry.name,
-                              });
-                            } else {
-                              void handleInternalDrop(String(value), {
-                                side: props.side,
-                                source: cur.source,
-                                folderHandle: cur.folderHandle,
-                                localPath: cur.localPath,
-                                label: cur.folderName,
-                              });
-                            }
-                          }}
-                          onPress={(e) =>
-                            handleEntryPress(entry, e.clickCount, e.modifiers.platform)
-                          }
-                          onContextMenu={(e) =>
-                            handleEntryContextMenu(
-                              entry,
-                              e.pagePosition.x,
-                              e.pagePosition.y,
-                            )
-                          }
-                          hoverStyle={{
-                            backgroundColor: isSelected ? undefined : t().elevHover,
-                          }}
-                          style={{
-                            width: 114,
-                            padding: 9,
-                            borderRadius: 7,
-                            gap: 6,
-                            alignItems: "center",
-                            backgroundColor: isDropHover
-                              ? t().accentSoft
-                              : isSelected
-                                ? isFocusedPane()
-                                  ? t().rowSel
-                                  : t().rowSelDim
-                                : t().elev,
-                            borderWidth: 1,
-                            borderColor: isDropHover || isSelected ? t().accentLine : t().border,
-                          }}
-                        >
-                          <View
-                            style={{
-                              width: 44,
-                              height: 36,
-                              borderRadius: 6,
-                              alignItems: "center",
-                              justifyContent: "center",
-                              backgroundColor: t().surfaceDim,
-                              borderWidth: 1,
-                              borderColor: tint,
-                            }}
-                          >
-                            <Text
-                              style={{
-                                fontSize: 10,
-                                fontWeight: "700",
-                                color: tint,
-                              }}
-                            >
-                              {badgeLabelForKind(kind, entry.name)}
-                            </Text>
-                          </View>
-                          <Text
-                            style={{
-                              fontSize: 11.5,
-                              color: t().text,
-                              textAlign: "center",
-                            }}
-                          >
-                            {truncateMiddle(entry.name, 14)}
-                          </Text>
-                          <Text
-                            style={{
-                              fontSize: 10,
-                              color: t().text3,
-                              fontVariant: ["tabular-nums"],
-                            }}
-                          >
-                            {entry.isFolder ? "文件夹" : formatBytes(entry.size)}
-                          </Text>
-                        </View>
-                      );
-                    })
-                  }
-                </Scroll>
+                          );
+                        }}
+                      </Each>
+                    </View>
+                  )}
+                </List>
               )
             }
           </View>

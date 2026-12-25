@@ -77,6 +77,57 @@ export function truncateMiddle(text: string, maxChars: number): string {
   return `${text.slice(0, head)}…${text.slice(text.length - tail)}`;
 }
 
+function charVisualUnits(ch: string): number {
+  const code = ch.codePointAt(0) ?? 0;
+  // CJK 汉字、全角标点、假名、韩文等宽字符按 2 单位计，ASCII/半角按 1 单位计
+  if (
+    (code >= 0x2e80 && code <= 0xa4cf) ||
+    (code >= 0xac00 && code <= 0xd7af) ||
+    (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0xfe10 && code <= 0xfe6f) ||
+    (code >= 0xff00 && code <= 0xff60) ||
+    (code >= 0xffe0 && code <= 0xffe6)
+  ) {
+    return 2;
+  }
+  return 1;
+}
+
+/** 按视觉宽度（全角=2、半角=1）在中间截断，避免长中文名在固定行高内折成两行。 */
+export function truncateMiddleVisual(text: string, maxUnits: number): string {
+  if (maxUnits <= 2) return "";
+  const chars = Array.from(text);
+  let total = 0;
+  for (const ch of chars) total += charVisualUnits(ch);
+  if (total <= maxUnits) return text;
+
+  const budget = maxUnits - 2; // 给 "…" 留 2 单位余量
+  const headBudget = Math.floor(budget * 0.62);
+  const tailBudget = budget - headBudget;
+
+  let head = "";
+  let usedHead = 0;
+  for (const ch of chars) {
+    const u = charVisualUnits(ch);
+    if (usedHead + u > headBudget) break;
+    head += ch;
+    usedHead += u;
+  }
+
+  let tail = "";
+  let usedTail = 0;
+  for (let i = chars.length - 1; i >= 0; i -= 1) {
+    const ch = chars[i];
+    if (!ch) break;
+    const u = charVisualUnits(ch);
+    if (usedTail + u > tailBudget) break;
+    tail = ch + tail;
+    usedTail += u;
+  }
+
+  return `${head}…${tail}`;
+}
+
 const ICON_PATHS: Record<ToolbarIconName, string> = {
   single: "<rect x='2.5' y='3' width='11' height='10' rx='1.5'/>",
   dual: "<rect x='2' y='3' width='12' height='10' rx='1.5'/><line x1='8' y1='3' x2='8' y2='13'/>",

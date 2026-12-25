@@ -31,6 +31,7 @@ function isInvalidName(name: string): boolean {
 export function computeBatchRename(
   items: Array<{ key: string; name: string; isFolder: boolean }>,
   rule: RenameRule,
+  existingNames: string[] = [],
 ): RenamePreviewRow[] {
   const drafts = items.map((item, index) => {
     const { stem, ext } = splitName(item.name, item.isFolder);
@@ -63,13 +64,18 @@ export function computeBatchRename(
     const normalized = draft.newName.toLowerCase();
     counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
   }
+  // 目录里已有的名字（含未选中的条目）：改名目标不得与它们重名（自己原名除外）。
+  const existing = new Set(existingNames.map((name) => name.toLowerCase()));
 
   return drafts.map((draft) => {
-    const duplicate = (counts.get(draft.newName.toLowerCase()) ?? 0) > 1;
-    const invalid = isInvalidName(draft.newName);
+    const normalized = draft.newName.toLowerCase();
+    const duplicate = (counts.get(normalized) ?? 0) > 1;
+    const invalid = isInvalidName(draft.newName) || [...draft.newName.trim()].length > 254;
+    const collidesWithExisting =
+      existing.has(normalized) && normalized !== draft.oldName.toLowerCase();
     return {
       ...draft,
-      isConflict: duplicate || invalid,
+      isConflict: duplicate || invalid || collidesWithExisting,
     };
   });
 }

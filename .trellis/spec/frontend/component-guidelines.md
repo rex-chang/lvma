@@ -1,59 +1,49 @@
-# Component Guidelines
+# Frontend Component Guidelines (Native Shell `nsh` v0.11.0 · macOS)
 
-> How components are built in this project.
-
----
-
-## Overview
-
-<!--
-Document your project's component conventions here.
-
-Questions to answer:
-- What component patterns do you use?
-- How are props defined?
-- How do you handle composition?
-- What accessibility standards apply?
--->
-
-(To be filled by the team)
+> Concrete rules learned from building and testing `apps/lvma` on macOS AppKit with Native Shell (`nsh` v0.11.0).
 
 ---
 
-## Component Structure
+## 1. Fine-Grained Reactivity & Conditional Mounting
 
-<!-- Standard structure of a component file -->
+**Rule:** Native Shell components run **once** on mount (SolidJS-style fine-grained reactivity). Conditional modals, overlays, and mode branches **MUST** be wrapped in a parent reactive closure `{() => cond() ? <Comp /> : null}`.
 
-(To be filled by the team)
+```tsx
+// GOOD: apps/lvma/App.tsx
+{() => (diagnosticsOpen() ? <DiagnosticsModal /> : null)}
+{() => (batchRenameOpen() ? <BatchRenameModal /> : null)}
+```
 
----
-
-## Props Conventions
-
-<!-- How props should be defined and typed -->
-
-(To be filled by the team)
+**Forbidden:** Mounting `<DiagnosticsModal />` unconditionally and relying on `if (!diagnosticsOpen()) return null;` inside the child component — that check only runs once at initial mount and will never re-render when the signal flips to `true`.
 
 ---
 
-## Styling Patterns
+## 2. Synchronous `mount(App)` & Fullscreen Workaround
 
-<!-- How styles are applied (CSS modules, styled-components, Tailwind, etc.) -->
-
-(To be filled by the team)
-
----
-
-## Accessibility
-
-<!-- A11y requirements and patterns -->
-
-(To be filled by the team)
+1. **Always call `mount(App)` synchronously at module top level.** Never defer `mount(App)` behind an `await` (e.g. `await LvmaBridge.acquireSingleInstance()`), which causes a blank/black first frame in release builds. Run async boot/single-instance checks right after `mount(App)`.
+2. **macOS Fullscreen Space black-screen workaround (`nsh` v0.11.0):** Always set `sizeToContent={false}` on `<Window>`, and intercept `e.mode === "fullScreen"` in `onModeChange` to switch to `mainWindowRef?.setMode("maximized")` until upstream `nsh-platform-macos` fixes Fullscreen Space occlusion redraw.
 
 ---
 
-## Common Mistakes
+## 3. Unsupported macOS Props & Visual-Width Truncation
 
-<!-- Component-related mistakes your team has made -->
+- **Never use `numberOfLines` or `pointerEvents`** on NSH macOS views (unsupported props in v0.11.0).
+- **CJK visual-width truncation:** Never truncate Chinese/CJK filenames by `string.length` alone inside fixed-height list rows — CJK characters are ~2x wider than ASCII and will wrap into 2 cramped lines.
+  - Always use `truncateMiddleVisual(text, maxUnits)` (CJK = 2 units, ASCII = 1 unit) computed dynamically from live `windowSize().width` and `layoutMode()`.
+  - Set `overflow: "hidden"` on fixed-height (`28px`) row containers.
 
-(To be filled by the team)
+---
+
+## 4. Dynamic Overlay & Context Menu Positioning
+
+**Rule:** Never hardcode default window dimensions (like `780` or `340`) to clamp floating menus or popovers.
+
+- Track live content dimensions in `windowSize` via the root `<View onLayout={(e) => windowSize.set(e.bounds.size)}>`.
+- Compute menu height from actual row/divider counts, clamp `x` against `winW - menuWidth - 8`, and flip upward (`menu.y - menuHeight`) when `menu.y + menuHeight > winH - 8`.
+
+---
+
+## 5. Drag-and-Drop Event Targets
+
+- Attach `onDrop` / `onDragEnter` / `onDragLeave` to `<View>` containers (not `<Button>`, whose `ButtonProps` does not accept `onDrop`).
+- Keep list `<View>` items draggable via `dragValue` + `dragPreview` and highlight folder rows on drag hover.

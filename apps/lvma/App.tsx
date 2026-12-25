@@ -2,12 +2,14 @@ import { mount, Text, View, type KeyEvent, type ViewRef } from "nsh";
 import { Application, Window, type WindowRef } from "nsh/desktop";
 import { LvmaBridge } from "lvma-native";
 import { BatchRenameModal } from "./src/components/BatchRenameModal";
+import { ConfirmDeleteModal } from "./src/components/ConfirmDeleteModal";
 import { ContextMenu } from "./src/components/ContextMenu";
 import { DiagnosticsModal } from "./src/components/DiagnosticsModal";
 import { FilePane } from "./src/components/FilePane";
 import { QuickLookModal } from "./src/components/QuickLookModal";
 import { QuickMoveModal } from "./src/components/QuickMoveModal";
 import { RenameModal } from "./src/components/RenameModal";
+import { SettingsModal } from "./src/components/SettingsModal";
 import { StateOverlay } from "./src/components/StateOverlay";
 import { TcBridge, TcFnBar } from "./src/components/TcBridge";
 import { Topbar } from "./src/components/Topbar";
@@ -20,6 +22,7 @@ import {
   activeSide,
   batchRenameOpen,
   bootApp,
+  clearSearch,
   connectionState,
   contextMenu,
   createNewFolder,
@@ -30,18 +33,27 @@ import {
   goUp,
   layoutMode,
   leftPane,
+  movePaneSelection,
+  openBatchRename,
   openDiagnostics,
-  openFolderOrPreview,
+  openEntry,
+  pendingConflicts,
+  pendingDelete,
+  previewEntry,
   quickLookItem,
   quickMoveOpen,
   renameTarget,
   rightPane,
+  searchFocusSide,
+  setLayout,
+  settingsOpen,
   showHidden,
   startEventLoop,
   storages,
   themeMode,
   toastMessage,
   transferAcrossPanes,
+  transfers,
   viewMode,
   windowSize,
 } from "./src/store";
@@ -57,6 +69,25 @@ function activePaneSignal() {
   return activeSide() === "left" ? leftPane : rightPane;
 }
 
+function isOverlayOpen(): boolean {
+  return (
+    editingAddressSide() !== null ||
+    renameTarget() !== null ||
+    quickLookItem() !== null ||
+    quickMoveOpen() ||
+    batchRenameOpen() ||
+    settingsOpen() ||
+    diagnosticsOpen() ||
+    contextMenu() !== null ||
+    pendingDelete() !== null
+  );
+}
+
+function firstSelectedEntry() {
+  const pane = activePaneSignal()();
+  return pane.entries.find((item) => pane.selectedKeys.includes(entryKey(item))) ?? null;
+}
+
 function handleGlobalKey(e: KeyEvent) {
   const key = e.key;
   const meta = Boolean(e.modifiers.platform || e.modifiers.control);
@@ -69,25 +100,41 @@ function handleGlobalKey(e: KeyEvent) {
     quickLookItem.set(null);
     quickMoveOpen.set(false);
     batchRenameOpen.set(false);
+    settingsOpen.set(false);
     diagnosticsOpen.set(false);
+    pendingDelete.set(null);
+    searchFocusSide.set(null);
+    clearSearch(activeSide());
     return;
   }
 
-  // 若当前有输入框/弹窗打开，不拦截 Enter / Space 等普通按键
-  const hasOverlay =
-    editingAddressSide() !== null ||
-    renameTarget() !== null ||
-    quickLookItem() !== null ||
-    quickMoveOpen() ||
-    batchRenameOpen() ||
-    diagnosticsOpen();
+  // 任何浮层打开时（除 Escape 外）不拦截全局快捷键
+  if (isOverlayOpen()) return;
 
-  if (key === "Enter" && !meta && !shift && !hasOverlay) {
-    const side = activeSide();
-    const pane = activePaneSignal()();
-    const target = pane.entries.find((item) => pane.selectedKeys.includes(entryKey(item)));
+  const isNavKey =
+    key === "ArrowUp" || key === "ArrowDown" || key === "Home" || key === "End";
+
+  // 自动重复只允许方向键移动选择，其余破坏/切换类快捷键不重复触发
+  if (e.repeat) {
+    if (!meta && isNavKey) {
+      const target =
+        key === "ArrowUp" ? "prev" : key === "ArrowDown" ? "next" : key === "Home" ? "first" : "last";
+      movePaneSelection(activeSide(), target, shift);
+    }
+    return;
+  }
+
+  if (!meta && isNavKey) {
+    const target =
+      key === "ArrowUp" ? "prev" : key === "ArrowDown" ? "next" : key === "Home" ? "first" : "last";
+    movePaneSelection(activeSide(), target, shift);
+    return;
+  }
+
+  if (key === "Enter" && !meta && !shift) {
+    const target = firstSelectedEntry();
     if (target) {
-      renameTarget.set({ side, entry: target });
+      renameTarget.set({ side: activeSide(), entry: target });
     }
     return;
   }
@@ -97,8 +144,12 @@ function handleGlobalKey(e: KeyEvent) {
     return;
   }
 
+  if (meta && key === ",") {
+    settingsOpen.set(!settingsOpen());
+    return;
+  }
   if (meta && key === "\\") {
-    layoutMode.set(layoutMode() === "dual" ? "single" : "dual");
+    setLayout(layoutMode() === "dual" ? "single" : "dual");
     return;
   }
   if (meta && key === "1") {
@@ -109,12 +160,21 @@ function handleGlobalKey(e: KeyEvent) {
     viewMode.set("grid");
     return;
   }
+  if (meta && key.toLowerCase() === "f") {
+    searchFocusSide.set(activeSide());
+    return;
+  }
   if (meta && key.toLowerCase() === "k") {
     quickMoveOpen.set(true);
     return;
   }
+  if (meta && key.toLowerCase() === "o") {
+    const target = firstSelectedEntry();
+    if (target) void openEntry(activeSide(), target);
+    return;
+  }
   if (meta && shift && key.toLowerCase() === "r") {
-    batchRenameOpen.set(true);
+    openBatchRename(activeSide());
     return;
   }
   if (meta && shift && key.toLowerCase() === "n") {
@@ -159,10 +219,12 @@ function handleGlobalKey(e: KeyEvent) {
   }
   if (key === " ") {
     const side = activeSide();
-    const pane = activePaneSignal()();
-    const target = pane.entries.find((item) => pane.selectedKeys.includes(entryKey(item))) ?? pane.entries[0];
-    if (target) {
-      void openFolderOrPreview(side, target);
+    const target = firstSelectedEntry();
+    if (!target) return;
+    if (target.isFolder) {
+      void openEntry(side, target);
+    } else {
+      void previewEntry(side, target);
     }
   }
 }
@@ -239,6 +301,19 @@ export function App() {
       title="驴马 (lvma)"
       defaultSize={{ width: WINDOW_WIDTH, height: WINDOW_HEIGHT }}
       minSize={{ width: 880, height: 540 }}
+      sizeToContent={false}
+      onFocusChange={(e) => {
+        if (e.focused) {
+          rootRef?.focus();
+        }
+      }}
+      onModeChange={(e) => {
+        // 规避 NSH v0.11.0 在 macOS 原生 Fullscreen Space 切后台回前台时的黑屏问题：
+        // 进入原生全屏时自动转为当前桌面铺满（maximized）
+        if (e.mode === "fullScreen") {
+          mainWindowRef?.setMode("maximized");
+        }
+      }}
     >
       <View
         ref={(el: ViewRef) => {
@@ -271,7 +346,11 @@ export function App() {
                 {() => (layoutMode() === "dual" ? <FilePane side="right" /> : null)}
               </View>
               {() => (layoutMode() === "dual" ? <TcFnBar /> : null)}
-              <TransferDock />
+              {() =>
+                transfers().length > 0 || pendingConflicts().length > 0 ? (
+                  <TransferDock />
+                ) : null
+              }
             </View>
           )
         }
@@ -282,8 +361,10 @@ export function App() {
         {() => (renameTarget() ? <RenameModal /> : null)}
         {() => (quickMoveOpen() ? <QuickMoveModal /> : null)}
         {() => (batchRenameOpen() ? <BatchRenameModal /> : null)}
+        {() => (settingsOpen() ? <SettingsModal /> : null)}
         {() => (diagnosticsOpen() ? <DiagnosticsModal /> : null)}
         {() => (contextMenu() ? <ContextMenu /> : null)}
+        {() => (pendingDelete() ? <ConfirmDeleteModal /> : null)}
         <ToastBanner />
       </View>
     </Window>

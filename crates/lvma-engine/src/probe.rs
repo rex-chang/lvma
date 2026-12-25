@@ -3,7 +3,12 @@
 //! 这里只有读取命令：`ioreg`、`launchctl print`、`id`。整个引擎里没有任何改系统状态的命令。
 
 use std::collections::HashSet;
-use std::process::Command;
+use std::io::Read;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// 单条系统探针命令的超时上限：探针卡住不能拖住引擎线程。
+const PROBE_COMMAND_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// 一次读到的系统状态。
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize)]
@@ -81,11 +86,38 @@ impl SystemProbe for RealSystemProbe {
 }
 
 fn capture(program: &str, args: &[&str]) -> Option<String> {
-    let output = Command::new(program).args(args).output().ok()?;
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    let mut child = Command::new(program)
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdout = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stdout.read_to_end(&mut bytes);
+        bytes
+    });
+    let deadline = Instant::now() + PROBE_COMMAND_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let bytes = reader.join().unwrap_or_default();
+                return status
+                    .success()
+                    .then(|| String::from_utf8_lossy(&bytes).into_owned());
+            }
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(_) => return None,
+        }
+    }
 }
 
 fn read_daemon_state() -> DaemonState {

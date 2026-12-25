@@ -9,12 +9,13 @@
 //! `LVMA_E2E_CONNECT_FAULT=occupied|daemon|mode|absent` 让连接按指定失败种类返回，用来
 //! 验证异常状态面板。产品模式（非调试构建）走 `Engine::new()`，忽略这些变量。
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, Condvar, LazyLock, Mutex};
 
 use lvma_engine::{
-    ConflictChoice, ConflictPolicy, DeviceInfo, DeviceKey, Engine, EventReceiver, Failure,
-    FailureKind, ListOptions, ObjectRef, SystemProbe, SystemSnapshot, TransferOptions,
+    ConflictChoice, ConflictPolicy, DeviceInfo, DeviceKey, Engine, Failure, FailureKind,
+    ListOptions, ObjectRef, SystemProbe, SystemSnapshot, TransferOptions,
 };
 use nsh_core::prelude::*;
 
@@ -76,7 +77,99 @@ fn virtual_connect_fault() -> Option<Failure> {
     };
     Some(failure)
 }
-static RECEIVER: Mutex<Option<EventReceiver>> = Mutex::new(None);
+/// 没有消费者时最多保留最近的事件条数，避免无限增长。
+const MAX_EVENT_QUEUE: usize = 512;
+
+struct QueueState {
+    events: VecDeque<String>,
+    closed: bool,
+}
+
+/// 单个后台 pump 持有唯一的引擎事件订阅，把事件序列化后放入队列；
+/// `next_event` 从队列取事件，避免并发调用时重复订阅事件通道。
+struct EventQueue {
+    state: Mutex<QueueState>,
+    ready: Condvar,
+}
+
+impl EventQueue {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(QueueState {
+                events: VecDeque::with_capacity(MAX_EVENT_QUEUE),
+                closed: false,
+            }),
+            ready: Condvar::new(),
+        }
+    }
+
+    fn push(&self, event: String) {
+        if let Ok(mut state) = self.state.lock() {
+            if state.events.len() >= MAX_EVENT_QUEUE {
+                state.events.pop_front();
+            }
+            state.events.push_back(event);
+            self.ready.notify_one();
+        }
+    }
+
+    fn close(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.closed = true;
+            self.ready.notify_all();
+        }
+    }
+
+    fn try_pop(&self) -> Result<Option<String>, String> {
+        let mut state = self.state.lock().map_err(|_| "事件队列锁坏了".to_string())?;
+        Ok(state.events.pop_front())
+    }
+
+    fn wait_next(&self) -> Result<String, String> {
+        let mut state = self.state.lock().map_err(|_| "事件队列锁坏了".to_string())?;
+        loop {
+            if let Some(event) = state.events.pop_front() {
+                return Ok(event);
+            }
+            if state.closed {
+                return Ok("null".to_string());
+            }
+            state = self.ready.wait(state).map_err(|_| "事件队列锁坏了".to_string())?;
+        }
+    }
+}
+
+static EVENTS: LazyLock<Arc<EventQueue>> = LazyLock::new(|| {
+    let queue = Arc::new(EventQueue::new());
+    let producer = Arc::clone(&queue);
+    let mut receiver = engine().subscribe();
+    let spawned = std::thread::Builder::new()
+        .name("lvma-events".to_string())
+        .spawn(move || {
+            futures::executor::block_on(async move {
+                while let Some(event) = receiver.recv().await {
+                    if let Ok(text) = json(&event) {
+                        producer.push(text);
+                    }
+                }
+                producer.close();
+            });
+        });
+    if spawned.is_err() {
+        queue.close();
+    }
+    queue
+});
+
+async fn run_blocking<T, F>(operation: F) -> Result<T, String>
+where
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+    T: Send + 'static,
+{
+    blocking(operation)
+        .await
+        .map_err(|e| format!("后台任务失败：{e}"))?
+}
 
 struct QuietProbe;
 
@@ -472,62 +565,60 @@ impl Lvma {
 
     /// 等下一条引擎事件；返回事件 JSON，通道关闭时返回 `null`。
     pub async fn next_event() -> Result<String, String> {
-        let mut receiver = {
-            let mut slot = RECEIVER.lock().map_err(|_| "事件通道锁坏了".to_string())?;
-            slot.take()
-        };
-        if receiver.is_none() {
-            receiver = Some(engine().subscribe());
+        let queue = Arc::clone(&EVENTS);
+        if let Some(event) = queue.try_pop()? {
+            return Ok(event);
         }
-        let mut rx = receiver.ok_or_else(|| "事件通道不可用".to_string())?;
-        let event = rx.recv().await;
-        {
-            let mut slot = RECEIVER.lock().map_err(|_| "事件通道锁坏了".to_string())?;
-            *slot = Some(rx);
-        }
-        json(&event)
+        run_blocking(move || queue.wait_next()).await
     }
 
     /// 列本机目录（Mac 本地栏）。首次访问 Downloads/Desktop 会触发 macOS 的 TCC 授权。
     pub async fn host_list(path: String) -> Result<String, String> {
-        let dir = PathBuf::from(&path);
-        let reader = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let mut entries: Vec<serde_json::Value> = Vec::new();
-        for entry in reader.flatten() {
-            let meta = entry.metadata().ok();
-            let modified_ms = meta
-                .as_ref()
-                .and_then(|m| m.modified().ok())
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as u64);
-            entries.push(serde_json::json!({
-                "name": entry.file_name().to_string_lossy(),
-                "is_dir": meta.as_ref().is_some_and(|m| m.is_dir()),
-                "size": meta.as_ref().map(|m| m.len()).unwrap_or(0),
-                "modified_ms": modified_ms,
-            }));
-        }
-        entries.sort_by(|a, b| {
-            let dir_a = a["is_dir"].as_bool().unwrap_or(false);
-            let dir_b = b["is_dir"].as_bool().unwrap_or(false);
-            dir_b.cmp(&dir_a).then_with(|| {
-                let name_a = a["name"].as_str().unwrap_or("").to_lowercase();
-                let name_b = b["name"].as_str().unwrap_or("").to_lowercase();
-                name_a.cmp(&name_b)
-            })
-        });
-        json(&entries)
+        run_blocking(move || {
+            let dir = PathBuf::from(&path);
+            let reader =
+                std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            let mut entries: Vec<serde_json::Value> = Vec::new();
+            for entry in reader.flatten() {
+                let meta = entry.metadata().ok();
+                let modified_ms = meta
+                    .as_ref()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as u64);
+                entries.push(serde_json::json!({
+                    "name": entry.file_name().to_string_lossy(),
+                    "is_dir": meta.as_ref().is_some_and(|m| m.is_dir()),
+                    "size": meta.as_ref().map(|m| m.len()).unwrap_or(0),
+                    "modified_ms": modified_ms,
+                }));
+            }
+            entries.sort_by(|a, b| {
+                let dir_a = a["is_dir"].as_bool().unwrap_or(false);
+                let dir_b = b["is_dir"].as_bool().unwrap_or(false);
+                dir_b.cmp(&dir_a).then_with(|| {
+                    let name_a = a["name"].as_str().unwrap_or("").to_lowercase();
+                    let name_b = b["name"].as_str().unwrap_or("").to_lowercase();
+                    name_a.cmp(&name_b)
+                })
+            });
+            json(&entries)
+        })
+        .await
     }
 
     /// 把文本保存到 ~/Downloads（导出诊断用），返回保存的路径。
     pub async fn save_text(file_name: String, content: String) -> Result<String, String> {
-        let name = safe_file_name(&file_name)?;
-        let home = std::env::var("HOME").map_err(|_| "没有 HOME 环境变量".to_string())?;
-        let dir = PathBuf::from(home).join("Downloads");
-        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let path = dir.join(name);
-        std::fs::write(&path, content).map_err(|e| format!("{}: {e}", path.display()))?;
-        json(&path.to_string_lossy().to_string())
+        run_blocking(move || {
+            let name = safe_file_name(&file_name)?;
+            let home = std::env::var("HOME").map_err(|_| "没有 HOME 环境变量".to_string())?;
+            let dir = PathBuf::from(home).join("Downloads");
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            let path = dir.join(name);
+            std::fs::write(&path, content).map_err(|e| format!("{}: {e}", path.display()))?;
+            json(&path.to_string_lossy().to_string())
+        })
+        .await
     }
 
     /// 本机常用目录（Downloads、Desktop、Documents）。

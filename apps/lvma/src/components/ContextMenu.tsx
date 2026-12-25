@@ -3,20 +3,20 @@ import { Button } from "nsh/base";
 import { LvmaBridge } from "lvma-native";
 import {
   accentKey,
-  activeDevice,
-  batchRenameOpen,
   contextMenu,
   createNewFolder,
   deleteSelected,
   entryKey,
   layoutMode,
   leftPane,
-  openFolderOrPreview,
-  quickLookItem,
+  openBatchRename,
+  openEntry,
+  previewEntry,
   quickMoveOpen,
   refreshPane,
   renameTarget,
   rightPane,
+  settingsOpen,
   showHidden,
   showToast,
   themeMode,
@@ -67,20 +67,7 @@ export function ContextMenu() {
       shortcut: "⌘O",
       onPress: () => {
         close();
-        if (entry.isFolder || isLocal) {
-          void openFolderOrPreview(side, entry);
-        } else {
-          const dev = activeDevice();
-          void LvmaBridge.openItem(
-            false,
-            dev?.locationId ?? "0",
-            dev?.serial ?? null,
-            entry.storageId,
-            entry.handle,
-            entry.name,
-            null,
-          ).catch((error) => showToast(`打开失败：${String(error)}`));
-        }
+        void openEntry(side, entry);
       },
     });
 
@@ -91,7 +78,7 @@ export function ContextMenu() {
         shortcut: "Space",
         onPress: () => {
           close();
-          quickLookItem.set({ side, entry });
+          void previewEntry(side, entry);
         },
       });
     }
@@ -150,7 +137,7 @@ export function ContextMenu() {
       onPress: () => {
         ensureEntrySelected();
         close();
-        batchRenameOpen.set(true);
+        openBatchRename(side);
       },
     });
 
@@ -205,7 +192,7 @@ export function ContextMenu() {
       shortcut: "⌘⇧R",
       onPress: () => {
         close();
-        batchRenameOpen.set(true);
+        openBatchRename(side);
       },
     });
     rows.push({ kind: "divider" });
@@ -235,6 +222,16 @@ export function ContextMenu() {
         close();
         showHidden.update((v) => !v);
         void Promise.all([refreshPane("left"), refreshPane("right")]);
+      },
+    });
+    rows.push({ kind: "divider" });
+    rows.push({
+      kind: "item",
+      label: "偏好设置…",
+      shortcut: "⌘,",
+      onPress: () => {
+        close();
+        settingsOpen.set(true);
       },
     });
   }

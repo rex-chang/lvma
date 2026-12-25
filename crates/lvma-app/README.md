@@ -1,6 +1,8 @@
-# 驴马（lvma）应用 · `crates/lvma-app`
+# 驴马（lvma）旧应用 · `crates/lvma-app`
 
 基于 [nsh](https://nsh.dev) 的 macOS 应用：TSX 界面 + `ext/lvma-native` 原生桥（Rust nshm，依赖 `crates/lvma-engine`）。
+
+> **旧实现 / 参考**：当前开发与 CI 以 [`apps/lvma`](../../apps/lvma) 为准。本目录保留早期的 nsh 应用实现，供行为对照与历史参考。
 
 ## 结构
 
@@ -14,6 +16,11 @@ nsh.lock             原生模块锁文件
 
 生成文件在 `.nsh/`（runner 源与默认打包产物），构建输出在 `target/`，均已忽略。
 
+## 与当前应用 `apps/lvma` 的差异
+
+- **Bundle ID / 名称 / 版本故意不统一**：本目录 `nsh.json` 的 id 为 `dev.lvma.app`、name 为「驴马」、version 为 `1.0.0`，与 `apps/lvma` 的 `com.lvma.app` / `lvma` / `0.1.0` 保持区分，避免两个旧/新应用互相覆盖安装或共享单实例锁；保留原值不做强行对齐。
+- **旧实现的已知限制**：`host_list` / `save_text` 的原生文件访问在 `nsh_core::blocking` 后台线程执行，避免在异步任务里阻塞引擎线程；事件流通过单个后台 pump + 事件队列分发（`next_event` 每次取一条事件），不再重复订阅引擎事件通道。真机与完整 UI 验证只针对当前 `apps/lvma`。
+
 ## 开发
 
 ```sh
@@ -23,10 +30,10 @@ nsh test                     # 界面测试（App/States/Virtual/DragHover.test.
 nsh package --target macos   # 打包
 ```
 
-引擎测试：`cargo test -p lvma-engine`；原生桥测试：在 `ext/lvma-native` 内 `cargo test`。
+引擎测试：`cargo test -p lvma-engine`；原生桥测试：在 `ext/lvma-native` 内 `cargo check` / `cargo test`。
 
 界面规范见 `design-demos/lvma-ui-spec.md`。较新的应用实现位于 `apps/lvma`。
 
 ## 许可
 
-MIT，见仓库根目录 `LICENSE`。
+MIT，见仓库根目录 `LICENSE`；品牌名称、图标与素材声明见 `NOTICE`。

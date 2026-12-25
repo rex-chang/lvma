@@ -928,6 +928,7 @@ dependencies = [
 name = "lvma-native"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "lvma-engine",
  "mtp-rs",
  "nsh-core",

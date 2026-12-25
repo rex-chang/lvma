@@ -19,13 +19,28 @@ env:
 jobs:
   checks:
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
       - name: Install nsh
         run: |
-          curl -fsSL https://nsh.dev/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          case "$(uname -m)" in
+            arm64) asset="nsh-macos-arm64.tar.gz" ;;
+            x86_64) asset="nsh-macos-x86_64.tar.gz" ;;
+            *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;;
+          esac
+          base="https://github.com/longbridge/nsh/releases/download/${NSH_VERSION}"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL "$base/$asset" -o "$tmp/$asset"
+          curl -fsSL "$base/$asset.sha256" -o "$tmp/$asset.sha256"
+          (cd "$tmp" && shasum -a 256 -c "$asset.sha256")
+          tar -xzf "$tmp/$asset" -C "$tmp"
+          rm -rf "$HOME/.nsh"
+          mv "$tmp/nsh" "$HOME/.nsh"
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
 
       - name: Cache Cargo
         uses: actions/cache@v6
@@ -36,8 +51,9 @@ jobs:
             target
             apps/lvma/target
             apps/lvma/ext/lvma-native/target
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock', 'apps/lvma/ext/lvma-native/Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ github.job }}-${{ hashFiles('Cargo.lock', 'apps/lvma/ext/lvma-native/Cargo.lock') }}
           restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-checks-
             ${{ runner.os }}-${{ runner.arch }}-cargo-
 
       - name: Engine tests
@@ -57,13 +73,28 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: checks
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
       - name: Install nsh
         run: |
-          curl -fsSL https://nsh.dev/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          case "$(uname -m)" in
+            arm64) asset="nsh-macos-arm64.tar.gz" ;;
+            x86_64) asset="nsh-macos-x86_64.tar.gz" ;;
+            *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;;
+          esac
+          base="https://github.com/longbridge/nsh/releases/download/${NSH_VERSION}"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL "$base/$asset" -o "$tmp/$asset"
+          curl -fsSL "$base/$asset.sha256" -o "$tmp/$asset.sha256"
+          (cd "$tmp" && shasum -a 256 -c "$asset.sha256")
+          tar -xzf "$tmp/$asset" -C "$tmp"
+          rm -rf "$HOME/.nsh"
+          mv "$tmp/nsh" "$HOME/.nsh"
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
 
       - name: Cache Cargo
         uses: actions/cache@v6
@@ -74,8 +105,9 @@ jobs:
             target
             apps/lvma/target
             apps/lvma/ext/lvma-native/target
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock', 'apps/lvma/ext/lvma-native/Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ github.job }}-${{ hashFiles('Cargo.lock', 'apps/lvma/ext/lvma-native/Cargo.lock') }}
           restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-checks-
             ${{ runner.os }}-${{ runner.arch }}-cargo-
 
       - name: Package macOS app (ad-hoc signed)

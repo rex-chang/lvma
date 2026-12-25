@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { computed, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import {
   accentKey,
@@ -70,100 +70,102 @@ function getStateCopy(state: Exclude<ConnectionState, "ready">, holder: string |
 }
 
 export function StateOverlay() {
-  const state = connectionState();
-  if (state === "ready") return null;
+  const t = computed(() => getTheme(themeMode(), accentKey()));
 
-  const t = getTheme(themeMode(), accentKey());
-  const copy = getStateCopy(state, occupiedHolder());
+  return () => {
+    const state = connectionState();
+    if (state === "ready") return null;
+    const th = t();
+    const copy = getStateCopy(state, occupiedHolder());
+    const badgeBg =
+      copy.badgeColor === "warn"
+        ? th.warnBg
+        : copy.badgeColor === "danger"
+          ? "rgba(248, 113, 113, 0.14)"
+          : th.elev;
+    const badgeFg =
+      copy.badgeColor === "warn"
+        ? th.warn
+        : copy.badgeColor === "danger"
+          ? th.danger
+          : th.text2;
+    const badgeBorder =
+      copy.badgeColor === "warn"
+        ? th.warnBorder
+        : copy.badgeColor === "danger"
+          ? "rgba(248, 113, 113, 0.35)"
+          : th.borderStrong;
 
-  const badgeBg =
-    copy.badgeColor === "warn"
-      ? t.warnBg
-      : copy.badgeColor === "danger"
-        ? "rgba(248, 113, 113, 0.14)"
-        : t.elev;
-  const badgeFg =
-    copy.badgeColor === "warn"
-      ? t.warn
-      : copy.badgeColor === "danger"
-        ? t.danger
-        : t.text2;
-  const badgeBorder =
-    copy.badgeColor === "warn"
-      ? t.warnBorder
-      : copy.badgeColor === "danger"
-        ? "rgba(248, 113, 113, 0.35)"
-        : t.borderStrong;
-
-  return (
-    <View
-      style={{
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: t.surfaceDim,
-        padding: 24,
-      }}
-    >
+    return (
       <View
         style={{
-          width: 440,
-          maxWidth: "100%",
-          flexDirection: "column",
+          flex: 1,
           alignItems: "center",
-          gap: 14,
-          paddingHorizontal: 28,
-          paddingVertical: 26,
-          borderRadius: 12,
-          backgroundColor: t.elev,
-          borderWidth: 1,
-          borderColor: t.borderStrong,
+          justifyContent: "center",
+          backgroundColor: th.surfaceDim,
+          padding: 24,
         }}
       >
         <View
           style={{
-            paddingHorizontal: 10,
-            paddingVertical: 3,
-            borderRadius: 999,
-            backgroundColor: badgeBg,
+            width: 440,
+            maxWidth: "100%",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 14,
+            paddingHorizontal: 28,
+            paddingVertical: 26,
+            borderRadius: 12,
+            backgroundColor: th.elev,
             borderWidth: 1,
-            borderColor: badgeBorder,
+            borderColor: th.borderStrong,
           }}
         >
-          <Text style={{ fontSize: 11, color: badgeFg, fontWeight: "600" }}>{copy.badge}</Text>
-        </View>
-
-        <Text style={{ fontSize: 16, fontWeight: "600", color: t.text, textAlign: "center" }}>
-          {copy.title}
-        </Text>
-
-        <Text
-          style={{
-            fontSize: 12.5,
-            lineHeight: 19,
-            color: t.text2,
-            textAlign: "center",
-          }}
-        >
-          {copy.description}
-        </Text>
-
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 6 }}>
-          <Button
-            onPress={() => void bootApp()}
+          <View
             style={{
-              paddingHorizontal: 16,
-              paddingVertical: 7,
-              borderRadius: 6,
-              backgroundColor: t.accent,
+              paddingHorizontal: 10,
+              paddingVertical: 3,
+              borderRadius: 999,
+              backgroundColor: badgeBg,
+              borderWidth: 1,
+              borderColor: badgeBorder,
             }}
           >
-            <Text style={{ fontSize: 12.5, fontWeight: "600", color: t.accentFg }}>
-              {copy.primaryLabel}
-            </Text>
-          </Button>
+            <Text style={{ fontSize: 11, color: badgeFg, fontWeight: "600" }}>{copy.badge}</Text>
+          </View>
+
+          <Text style={{ fontSize: 16, fontWeight: "600", color: th.text, textAlign: "center" }}>
+            {copy.title}
+          </Text>
+
+          <Text
+            style={{
+              fontSize: 12.5,
+              lineHeight: 19,
+              color: th.text2,
+              textAlign: "center",
+            }}
+          >
+            {copy.description}
+          </Text>
+
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 6 }}>
+            <Button
+              onPress={() => void bootApp()}
+              style={{
+                paddingHorizontal: 16,
+                paddingVertical: 7,
+                borderRadius: 6,
+                backgroundColor: th.accent,
+              }}
+            >
+              <Text style={{ fontSize: 12.5, fontWeight: "600", color: th.accentFg }}>
+                {copy.primaryLabel}
+              </Text>
+            </Button>
+          </View>
         </View>
       </View>
-    </View>
-  );
+    );
+  };
 }

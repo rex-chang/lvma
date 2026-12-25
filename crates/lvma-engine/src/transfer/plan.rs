@@ -16,8 +16,8 @@ use crate::model::{
 use crate::session;
 use crate::transfer::tree::{self, LocalTask, RemoteTask};
 use crate::transfer::{
-    ConflictGate, ProgressTracker, display_path, download, resolve_device_destination,
-    resolve_local_destination, single_failure, upload,
+    ConflictGate, DestinationIndex, LocalDestinationKind, ProgressTracker, backup_path_for,
+    display_path, download, resolve_local_destination, single_failure, upload, with_note,
 };
 
 pub(crate) async fn run_upload(
@@ -29,9 +29,20 @@ pub(crate) async fn run_upload(
     destination: ObjectRef,
     options: TransferOptions,
 ) -> TransferReport {
-    let (tasks, total_bytes) = match tree::expand_local(&local_paths) {
-        Ok(expanded) => expanded,
-        Err(failure) => return single_failure(transfer_id, failure),
+    let cancel_for_expand = Arc::clone(&cancel);
+    let expanded = tokio::task::spawn_blocking(move || {
+        tree::expand_local(&local_paths, cancel_for_expand.as_ref())
+    })
+    .await;
+    let (tasks, total_bytes) = match expanded {
+        Ok(Ok(expanded)) => expanded,
+        Ok(Err(failure)) => return single_failure(transfer_id, failure),
+        Err(error) => {
+            return single_failure(
+                transfer_id,
+                Failure::internal(format!("展开本地目录失败：{error}")),
+            );
+        }
     };
     let file_count = tasks
         .iter()
@@ -46,6 +57,7 @@ pub(crate) async fn run_upload(
         gate,
         items: Vec::new(),
         folders: HashMap::from([(Vec::new(), destination)]),
+        index: DestinationIndex::new(),
         tracker: ProgressTracker::new(transfer_id, file_count, total_bytes),
         transfer_id,
         is_cancelled: false,
@@ -68,6 +80,7 @@ struct UploadRun {
     gate: ConflictGate,
     items: Vec<TransferItem>,
     folders: HashMap<Vec<String>, ObjectRef>,
+    index: DestinationIndex,
     tracker: ProgressTracker,
     transfer_id: u64,
     is_cancelled: bool,
@@ -103,33 +116,55 @@ impl UploadRun {
             self.skip(item);
             return;
         };
-        let resolved = match resolve_device_destination(
-            &self.core,
-            &self.key,
-            parent_ref,
-            &name,
-            true,
-            &mut self.gate,
-        )
-        .await
+        let mut dest = match self
+            .index
+            .resolve(
+                &self.core,
+                &self.key,
+                parent_ref,
+                &name,
+                true,
+                true,
+                &mut self.gate,
+                None,
+            )
+            .await
         {
-            Ok(Some(resolved)) => resolved,
+            Ok(Some(dest)) => dest,
             Ok(None) => return self.skip(item),
             Err(failure) => return self.record_failure(item, failure),
         };
+        if let Some(existing) = dest.merge_into {
+            let mut relative = parent;
+            relative.push(name);
+            self.folders.insert(relative, existing);
+            return;
+        }
         let created = self
             .core
             .device_op(&self.key, async |device| {
-                session::create_folder(device, parent_ref, &resolved).await
+                session::create_folder(device, parent_ref, &dest.name).await
             })
             .await;
         match created {
             Ok(folder) => {
+                if let Err(failure) = self.index.commit(&self.core, &self.key, &mut dest).await {
+                    self.record_failure(item, failure);
+                    return;
+                }
+                self.index
+                    .note_created(parent_ref, &dest.name, folder, true);
                 let mut relative = parent;
                 relative.push(name);
                 self.folders.insert(relative, folder);
             }
-            Err(failure) => self.record_failure(item, failure),
+            Err(failure) => {
+                let mut failure = failure;
+                if let Err(error) = self.index.rollback(&self.core, &self.key, dest).await {
+                    failure = with_note(failure, format!("旧目标还原失败：{}", error.detail));
+                }
+                self.record_failure(item, failure);
+            }
         }
     }
 
@@ -146,17 +181,21 @@ impl UploadRun {
             self.skip(item);
             return;
         };
-        let resolved = match resolve_device_destination(
-            &self.core,
-            &self.key,
-            parent_ref,
-            &name,
-            false,
-            &mut self.gate,
-        )
-        .await
+        let mut dest = match self
+            .index
+            .resolve(
+                &self.core,
+                &self.key,
+                parent_ref,
+                &name,
+                false,
+                true,
+                &mut self.gate,
+                None,
+            )
+            .await
         {
-            Ok(Some(resolved)) => resolved,
+            Ok(Some(dest)) => dest,
             Ok(None) => return self.skip(item),
             Err(failure) => return self.record_failure(item, failure),
         };
@@ -164,7 +203,7 @@ impl UploadRun {
         let spec = upload::UploadSpec {
             local_path: path,
             parent: parent_ref,
-            name: resolved,
+            name: dest.name.clone(),
             size,
             modified,
             verify: self.options.verify,
@@ -182,14 +221,29 @@ impl UploadRun {
         })
         .await;
         match result {
-            Ok(bytes) => {
+            Ok(uploaded) => {
                 self.tracker.maybe_emit(&self.core, true);
-                self.items.push(TransferItem {
-                    name: item,
-                    result: ItemResult::Copied { bytes },
-                });
+                match self.index.commit(&self.core, &self.key, &mut dest).await {
+                    Ok(()) => {
+                        self.index
+                            .note_created(parent_ref, &dest.name, uploaded.object, false);
+                        self.items.push(TransferItem {
+                            name: item,
+                            result: ItemResult::Copied {
+                                bytes: uploaded.bytes,
+                            },
+                        });
+                    }
+                    Err(failure) => self.record_failure(item, failure),
+                }
             }
-            Err(failure) => self.record_failure(item, failure),
+            Err(failure) => {
+                let mut failure = failure;
+                if let Err(error) = self.index.rollback(&self.core, &self.key, dest).await {
+                    failure = with_note(failure, format!("旧目标还原失败：{}", error.detail));
+                }
+                self.record_failure(item, failure);
+            }
         }
     }
 
@@ -240,9 +294,10 @@ pub(crate) async fn run_download(
     local_dir: PathBuf,
     options: TransferOptions,
 ) -> TransferReport {
+    let cancel_for_expand = Arc::clone(&cancel);
     let expanded = core
         .device_op(&key, async |device| {
-            tree::expand_remote(device, &objects).await
+            tree::expand_remote(device, &objects, cancel_for_expand.as_ref()).await
         })
         .await;
     let (tasks, total_bytes) = match expanded {
@@ -320,7 +375,7 @@ impl DownloadRun {
             Ok(safe) => safe.to_string(),
             Err(failure) => return self.record_failure(item, failure),
         };
-        let target = match resolve_local_destination(
+        let dest = match resolve_local_destination(
             &self.core,
             &mut self.gate,
             &item,
@@ -330,17 +385,25 @@ impl DownloadRun {
         )
         .await
         {
-            Ok(Some(target)) => target,
+            Ok(Some(dest)) => dest,
             Ok(None) => return self.skip(item),
             Err(failure) => return self.record_failure(item, failure),
         };
-        match tokio::fs::create_dir_all(&target).await {
+        let ready = match dest.kind {
+            LocalDestinationKind::Fresh | LocalDestinationKind::MergeFolder => {
+                tokio::fs::create_dir_all(&dest.target)
+                    .await
+                    .map_err(|error| io_failure(&error))
+            }
+            LocalDestinationKind::Replace => replace_with_folder(&dest.target).await,
+        };
+        match ready {
             Ok(()) => {
                 let mut relative = parent;
                 relative.push(name);
-                self.folders.insert(relative, target);
+                self.folders.insert(relative, dest.target);
             }
-            Err(error) => self.record_failure(item, io_failure(&error)),
+            Err(failure) => self.record_failure(item, failure),
         }
     }
 
@@ -353,7 +416,7 @@ impl DownloadRun {
             Ok(safe) => safe.to_string(),
             Err(failure) => return self.record_failure(item, failure),
         };
-        let target = match resolve_local_destination(
+        let dest = match resolve_local_destination(
             &self.core,
             &mut self.gate,
             &item,
@@ -363,12 +426,16 @@ impl DownloadRun {
         )
         .await
         {
-            Ok(Some(target)) => target,
+            Ok(Some(dest)) => dest,
             Ok(None) => return self.skip(item),
             Err(failure) => return self.record_failure(item, failure),
         };
         self.tracker.start_file(&item, size);
-        let spec = download::DownloadSpec { object, target };
+        let spec = download::DownloadSpec {
+            object,
+            target: dest.target,
+            expected_size: size,
+        };
         let Self {
             core,
             key,
@@ -424,6 +491,25 @@ impl DownloadRun {
             self.is_cancelled,
             self.is_disconnected,
         )
+    }
+}
+
+/// 目标位置被同名文件/符号链接占了，而本次要建文件夹：
+/// 先把旧文件改名备份，建好文件夹后删备份；建失败则还原。
+async fn replace_with_folder(target: &std::path::Path) -> Result<(), Failure> {
+    let backup = backup_path_for(target);
+    tokio::fs::rename(target, &backup)
+        .await
+        .map_err(|e| io_failure(&e))?;
+    match tokio::fs::create_dir_all(target).await {
+        Ok(()) => {
+            let _ = tokio::fs::remove_file(&backup).await;
+            Ok(())
+        }
+        Err(error) => {
+            let _ = tokio::fs::rename(&backup, target).await;
+            Err(io_failure(&error))
+        }
     }
 }
 

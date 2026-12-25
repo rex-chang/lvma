@@ -15,6 +15,7 @@ mod scenarios_basic;
 mod scenarios_copy;
 mod scenarios_diag;
 mod scenarios_lifecycle;
+mod scenarios_safety;
 mod scenarios_transfer;
 mod support;
 
@@ -42,6 +43,7 @@ fn end_to_end() {
             scenarios_lifecycle::ae11(&run_dir).await,
             scenarios_lifecycle::ae12(&run_dir).await,
             scenarios_diag::ae10(&run_dir).await,
+            scenarios_safety::safety(&run_dir).await,
         ]
     });
     let run_id = run_dir

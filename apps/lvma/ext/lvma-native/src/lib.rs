@@ -13,9 +13,9 @@ use lvma_engine::Engine;
 use nsh_core::prelude::*;
 
 pub use bridge::{
-    BatchRenameReport, CopyItemView, CopyReportView, DeleteReportView, DeviceView,
-    DiagnosticsView, EventView, FileEntryView, LocalDirView, LocalVolumeView, LvmaBridge,
-    MoveItemView, MoveReportView, RenamePair, SessionView, StorageView,
+    BatchRenameReport, CopyItemView, CopyReportView, DeleteReportView, DeviceView, DiagnosticsView,
+    EventView, FileEntryView, LocalDirView, LocalVolumeView, LvmaBridge, MoveItemView,
+    MoveReportView, RenamePair, SessionView, StorageView,
 };
 
 const MAX_EVENT_QUEUE: usize = 512;
@@ -37,7 +37,7 @@ impl BridgeRuntime {
         } else {
             Engine::new()
         };
-        let events = Arc::new(Mutex::new(VecDeque::with_capacity(64)));
+        let events = Arc::new(Mutex::new(VecDeque::<EventView>::with_capacity(64)));
         let events_bg = Arc::clone(&events);
         let mut rx = engine.subscribe();
 
@@ -49,7 +49,15 @@ impl BridgeRuntime {
                         let view = bridge::event_to_view(ev);
                         if let Ok(mut queue) = events_bg.lock() {
                             if queue.len() >= MAX_EVENT_QUEUE {
-                                queue.pop_front();
+                                // 优先丢弃最旧的进度事件，尽量保住冲突、会话和传输结束等控制事件。
+                                if let Some(position) = queue
+                                    .iter()
+                                    .position(|event| event.kind == "transfer_progress")
+                                {
+                                    queue.remove(position);
+                                } else {
+                                    queue.pop_front();
+                                }
                             }
                             queue.push_back(view);
                         }

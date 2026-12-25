@@ -8,7 +8,7 @@ set -u
 SPIKE_DIR="$(cd "$(dirname "$0")" && pwd)"
 CLI="$SPIKE_DIR/work/tools/bin/mtp-rs"
 OUT="${1:-$SPIKE_DIR/s3-out}"
-DEVICE_SERIAL="${LVMA_SPIKE_DEVICE_SERIAL:-<DEVICE_SERIAL>}"
+DEVICE_SERIAL="${LVMA_SPIKE_DEVICE_SERIAL:?请设置设备序列号}"
 STORAGE="${LVMA_SPIKE_STORAGE:-1}"
 BASE="/lvma-spike"
 SUB="$BASE/inside"

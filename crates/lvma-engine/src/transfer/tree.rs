@@ -1,7 +1,10 @@
 //! 展开要传的东西：本机目录树和设备目录树。展开完再做，进度才有确定的总数。
 
+use std::collections::HashSet;
 use std::fs::Metadata;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::UNIX_EPOCH;
 
 use jiff::tz::TimeZone;
@@ -42,11 +45,26 @@ pub(crate) enum RemoteTask {
     },
 }
 
+fn check_cancel(cancel: &AtomicBool) -> Result<(), Failure> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Failure::new(FailureKind::Cancelled, "目录展开已取消"));
+    }
+    Ok(())
+}
+
 /// 展开本机上要上传的路径。符号链接跟随到目标；不是普通文件和文件夹的（套接字等）跳过。
-pub(crate) fn expand_local(paths: &[PathBuf]) -> Result<(Vec<LocalTask>, u64), Failure> {
+///
+/// 跟随符号链接时记录已访问目录的 `(dev, ino)`：指向祖先/自身的符号链接环会返回
+/// `LocalIo` 失败，不会无限递归。
+pub(crate) fn expand_local(
+    paths: &[PathBuf],
+    cancel: &AtomicBool,
+) -> Result<(Vec<LocalTask>, u64), Failure> {
     let mut tasks = Vec::new();
     let mut total_bytes = 0;
+    let mut visited = HashSet::new();
     for path in paths {
+        check_cancel(cancel)?;
         let metadata = std::fs::metadata(path)
             .map_err(|e| Failure::local_io(format!("{}: {e}", path.display())))?;
         let name = path
@@ -57,11 +75,24 @@ pub(crate) fn expand_local(paths: &[PathBuf]) -> Result<(Vec<LocalTask>, u64), F
                 Failure::local_io(format!("{}: 名字不是合法的 UTF-8", path.display()))
             })?;
         if metadata.is_dir() {
+            if !visited.insert((metadata.dev(), metadata.ino())) {
+                return Err(Failure::local_io(format!(
+                    "{}: 目录通过符号链接指向了自身或祖先（环）",
+                    path.display()
+                )));
+            }
             tasks.push(LocalTask::Dir {
                 parent: Vec::new(),
                 name: name.clone(),
             });
-            walk_local_dir(path, vec![name], &mut tasks, &mut total_bytes)?;
+            walk_local_dir(
+                path,
+                vec![name],
+                &mut tasks,
+                &mut total_bytes,
+                &mut visited,
+                cancel,
+            )?;
         } else if metadata.is_file() {
             total_bytes += metadata.len();
             let file = LocalTask::File {
@@ -82,6 +113,8 @@ fn walk_local_dir(
     parent: Vec<String>,
     tasks: &mut Vec<LocalTask>,
     total_bytes: &mut u64,
+    visited: &mut HashSet<(u64, u64)>,
+    cancel: &AtomicBool,
 ) -> Result<(), Failure> {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
         .map_err(|e| Failure::local_io(format!("{}: {e}", dir.display())))?
@@ -89,6 +122,7 @@ fn walk_local_dir(
         .map_err(|e| Failure::local_io(format!("{}: {e}", dir.display())))?;
     entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
+        check_cancel(cancel)?;
         let path = entry.path();
         let metadata = std::fs::metadata(&path)
             .map_err(|e| Failure::local_io(format!("{}: {e}", path.display())))?;
@@ -96,13 +130,19 @@ fn walk_local_dir(
             continue;
         };
         if metadata.is_dir() {
+            if !visited.insert((metadata.dev(), metadata.ino())) {
+                return Err(Failure::local_io(format!(
+                    "{}: 目录通过符号链接指向了自身或祖先（环）",
+                    path.display()
+                )));
+            }
             tasks.push(LocalTask::Dir {
                 parent: parent.clone(),
                 name: name.clone(),
             });
             let mut child_parent = parent.clone();
             child_parent.push(name);
-            walk_local_dir(&path, child_parent, tasks, total_bytes)?;
+            walk_local_dir(&path, child_parent, tasks, total_bytes, visited, cancel)?;
         } else if metadata.is_file() {
             *total_bytes += metadata.len();
             tasks.push(LocalTask::File {
@@ -143,18 +183,29 @@ pub(crate) fn modified_time(metadata: &Metadata) -> Option<DateTime> {
 }
 
 /// 展开设备上要下载的对象（文件夹按内容展开）。父文件夹一定排在它的子项前面。
+///
+/// 记下已访问对象句柄：设备如果报告环形目录结构，直接以设备拒绝失败，不会无限展开。
 pub(crate) async fn expand_remote(
     device: &MtpDevice,
     objects: &[ObjectRef],
+    cancel: &AtomicBool,
 ) -> Result<(Vec<RemoteTask>, u64), Failure> {
     let mut tasks = Vec::new();
     let mut total_bytes = 0;
+    let mut visited: HashSet<ObjectRef> = HashSet::new();
     let mut stack: Vec<(ObjectRef, Vec<String>)> = objects
         .iter()
         .rev()
         .map(|object| (*object, Vec::new()))
         .collect();
     while let Some((object, parent)) = stack.pop() {
+        check_cancel(cancel)?;
+        if !visited.insert(object) {
+            return Err(Failure::new(
+                FailureKind::DeviceRefused,
+                "设备目录结构存在环或重复条目，已中止展开",
+            ));
+        }
         let info = session::object_info(device, object).await?;
         let name = info.filename.clone();
         if !info.is_folder() {

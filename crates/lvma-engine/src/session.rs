@@ -24,8 +24,6 @@ const HIDDEN_PREFIX: char = '.';
 const PATH_SEPARATOR: char = '/';
 /// 设备事件循环每次等事件的时间。到了就回头看一眼要不要停。
 pub(crate) const EVENT_POLL_TIMEOUT: Duration = Duration::from_millis(500);
-/// 保留两者时的序号从 2 开始：`名字 (2)`。
-const COPY_INDEX_START: u32 = 2;
 
 /// 一台打开的设备，以及会话里要一直带着的存储列表。
 pub(crate) struct Opened {
@@ -181,7 +179,11 @@ pub(crate) async fn delete_objects(
     for (index, object) in objects.iter().enumerate() {
         if let Err(failure) = delete_tree(device, *object, &mut report).await {
             report.failure = Some(failure);
-            report.remaining = names_remaining(device, &objects[index..]).await;
+            for rest in &objects[index + 1..] {
+                if let Ok(info) = object_info(device, *rest).await {
+                    report.remaining.push(info.filename);
+                }
+            }
             break;
         }
     }
@@ -189,6 +191,7 @@ pub(crate) async fn delete_objects(
 }
 
 /// 用显式栈做后序删除，不递归：设备上的文件夹多深都能删，也不会把栈打爆。
+/// 中途失败时把失败项及其栈里还没处理的对象也列进 `remaining`。
 async fn delete_tree(
     device: &MtpDevice,
     object: ObjectRef,
@@ -196,91 +199,56 @@ async fn delete_tree(
 ) -> Result<(), Failure> {
     let mut stack = vec![(object, false)];
     while let Some((current, is_expanded)) = stack.pop() {
-        let storage = storage_of(device, current.storage_id).await?;
-        let info = storage
-            .get_object_info(current.handle())
-            .await
-            .map_err(|e| classify(&e))?;
-        if info.is_folder() && !is_expanded {
-            stack.push((current, true));
-            let children = storage
-                .list_objects(Some(current.handle()))
-                .await
-                .map_err(|e| classify(&e))?;
-            for child in children {
-                let child_ref = ObjectRef {
-                    storage_id: current.storage_id,
-                    handle: handle_number(child.handle),
-                };
-                stack.push((child_ref, false));
+        let step = delete_step(device, current, is_expanded).await;
+        match step {
+            Ok(DeleteStep::Expand(children)) => {
+                stack.push((current, true));
+                for child in children.into_iter().rev() {
+                    stack.push((child, false));
+                }
             }
-            continue;
+            Ok(DeleteStep::Deleted(name)) => report.deleted.push(name),
+            Err(failure) => {
+                let mut pending: Vec<ObjectRef> = vec![current];
+                pending.extend(stack.into_iter().map(|(pending_object, _)| pending_object));
+                for pending_object in pending {
+                    if let Ok(info) = object_info(device, pending_object).await {
+                        report.remaining.push(info.filename);
+                    }
+                }
+                return Err(failure);
+            }
         }
-        storage
-            .delete(current.handle())
-            .await
-            .map_err(|e| classify(&e))?;
-        report.deleted.push(info.filename.clone());
     }
     Ok(())
 }
 
-/// 没删掉的，按名字列出来。
-async fn names_remaining(device: &MtpDevice, objects: &[ObjectRef]) -> Vec<String> {
-    let mut names = Vec::new();
-    for object in objects {
-        if let Ok(info) = object_info(device, *object).await {
-            names.push(info.filename.clone());
-        }
-    }
-    names
+enum DeleteStep {
+    Expand(Vec<ObjectRef>),
+    Deleted(String),
 }
 
-/// 目标文件夹里叫这个名字的条目（不分大小写）。
-pub(crate) async fn find_conflict(
+async fn delete_step(
     device: &MtpDevice,
-    folder: ObjectRef,
-    name: &str,
-) -> Result<Option<Entry>, Failure> {
-    let entries = list_children(
-        device,
-        folder,
-        ListOptions {
-            include_hidden: true,
-        },
-    )
-    .await?;
-    let lowered = name.to_lowercase();
-    Ok(entries
-        .into_iter()
-        .find(|entry| entry.name.to_lowercase() == lowered))
-}
-
-/// 保留两者时的新名字：`名字 (2).扩展名`，从 2 起取第一个没用过的；文件夹同样。
-pub(crate) async fn unique_name(
-    device: &MtpDevice,
-    folder: ObjectRef,
-    name: &str,
-    is_folder: bool,
-) -> Result<String, Failure> {
-    let taken: Vec<String> = list_children(
-        device,
-        folder,
-        ListOptions {
-            include_hidden: true,
-        },
-    )
-    .await?
-    .into_iter()
-    .map(|entry| entry.name.to_lowercase())
-    .collect();
-    for index in COPY_INDEX_START.. {
-        let candidate = numbered_name(name, is_folder, index);
-        if !taken.contains(&candidate.to_lowercase()) {
-            return Ok(candidate);
-        }
+    current: ObjectRef,
+    is_expanded: bool,
+) -> Result<DeleteStep, Failure> {
+    let info = object_info(device, current).await?;
+    if info.is_folder() && !is_expanded {
+        let children = list_children(
+            device,
+            current,
+            ListOptions {
+                include_hidden: true,
+            },
+        )
+        .await?;
+        return Ok(DeleteStep::Expand(
+            children.into_iter().map(|entry| entry.object).collect(),
+        ));
     }
-    Err(Failure::internal("找不到可用的新名字"))
+    delete_one(device, current).await?;
+    Ok(DeleteStep::Deleted(info.filename.clone()))
 }
 
 /// 保留两者时第 `index` 个候选名字：`名字 (2).扩展名`，文件夹没有扩展名。
@@ -420,12 +388,23 @@ pub(crate) async fn device_copy_then_delete(
         .await
         .map_err(|e| PlaceFailure::Failed(classify(&e)))?;
     if copied.size != source_info.size {
+        // 坏副本不留在目标里：重试时会被当成同名冲突，也会误导用户。
+        let cleanup = match storage_of(device, destination.storage_id).await {
+            Ok(target) => target.delete(new_handle).await.map_err(|e| classify(&e)),
+            Err(failure) => Err(failure),
+        };
         return Err(PlaceFailure::Failed(Failure::new(
             FailureKind::DeviceRefused,
-            format!(
-                "复制后大小不一致：源 {} 字节，副本 {} 字节；源文件没动",
-                source_info.size, copied.size
-            ),
+            match cleanup {
+                Ok(()) => format!(
+                    "复制后大小不一致：源 {} 字节，副本 {} 字节；源文件没动",
+                    source_info.size, copied.size
+                ),
+                Err(error) => format!(
+                    "复制后大小不一致：源 {} 字节，副本 {} 字节；源文件没动；坏副本清理失败：{}",
+                    source_info.size, copied.size, error.detail
+                ),
+            },
         )));
     }
     if hooks.fail_source_delete {
@@ -439,6 +418,40 @@ pub(crate) async fn device_copy_then_delete(
         .await
         .map_err(|e| PlaceFailure::Failed(classify(&e)))?;
     Ok((new_handle, MoveRoute::DeviceCopy))
+}
+
+/// `candidate` 是不是 `ancestor` 自身或它的子孙（同一存储内沿着父链向上找）。
+pub(crate) async fn is_descendant(
+    device: &MtpDevice,
+    ancestor: ObjectRef,
+    candidate: ObjectRef,
+) -> Result<bool, Failure> {
+    const MAX_ANCESTOR_DEPTH: usize = 512;
+    if ancestor.storage_id != candidate.storage_id {
+        return Ok(false);
+    }
+    if ancestor == candidate {
+        return Ok(true);
+    }
+    let mut current = candidate;
+    for _ in 0..MAX_ANCESTOR_DEPTH {
+        if current.is_root() {
+            return Ok(false);
+        }
+        let info = object_info(device, current).await?;
+        let parent = ObjectRef {
+            storage_id: current.storage_id,
+            handle: handle_number(info.parent),
+        };
+        if parent == ancestor {
+            return Ok(true);
+        }
+        if parent.is_root() {
+            return Ok(false);
+        }
+        current = parent;
+    }
+    Err(Failure::internal("设备目录层级过深或存在环"))
 }
 
 /// 读一个文件的一段：预览、流式播放和核对用。

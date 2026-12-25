@@ -4,7 +4,7 @@
 //! 新建文件夹、上传（引擎读回校验）、下载后逐字节比对、建子文件夹并移入、重命名、删除；
 //! 结束时删掉 `/lvma-spike/`，并确认存储根目录与运行前一致。
 //!
-//! 运行：`LVMA_DEVICE_SERIAL=<DEVICE_SERIAL> cargo run -p lvma-engine --example real-device-write`
+//! 运行：`LVMA_DEVICE_SERIAL=<设备序列号> cargo run -p lvma-engine --example real-device-write`
 //!
 //! 安全约束：必须显式给出设备序列号；根目录已存在 `lvma-spike` 时拒绝运行，不改任何东西。
 

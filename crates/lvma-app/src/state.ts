@@ -932,19 +932,26 @@ export async function openQuickMove() {
     showToast(pick("先选中要移动的条目", "Select items to move first"));
     return;
   }
-  if (!deviceKey()) return;
+  const key = deviceKey();
+  if (!key) return;
+  const current = currentObject(pane);
   set({ dialog: { kind: "quick-move", query: "", targets: [], index: 0, loading: true } });
   const targets: QuickTarget[] = [];
   for (const storage of S().storages) {
     const label = storageLabel(storage.description, false);
-    targets.push({ label: pick(`${label} / 根目录`, `${label} / Root`), storageId: storage.id, handle: 0 });
+    const isCurrentStorage = storage.id === current.storage_id;
+    // 当前目录本身不能作为移动目标；当前目录为存储根时排除该根目录条目。
+    if (!(isCurrentStorage && current.handle === 0)) {
+      targets.push({ label: pick(`${label} / 根目录`, `${label} / Root`), storageId: storage.id, handle: 0 });
+    }
     try {
-      const root = await api.list(deviceKey()!, storage.id, 0, false);
+      const root = await api.list(key, storage.id, 0, false);
       for (const entry of root.filter((e) => e.is_folder)) {
+        if (isCurrentStorage && entry.object.handle === current.handle) continue;
         targets.push({ label: `${label} / ${entry.name}`, storageId: storage.id, handle: entry.object.handle });
       }
     } catch {
-      // 该存储的目录列不出时只保留根目录
+      // 该存储的目录列不出时只保留（未被排除的）根目录
     }
   }
   const dialog = S().dialog;
@@ -977,7 +984,23 @@ export async function confirmQuickMove(target?: QuickTarget) {
   if (!dialog || dialog.kind !== "quick-move") return;
   const chosen = target ?? quickMoveFiltered()[dialog.index];
   if (!chosen) return;
+  const pane = S().panes[S().activePane];
   const items = selectedItems();
+  const source = currentObject(pane);
+  // 目标是源所在文件夹（同目录）：拒绝。
+  if (chosen.storageId === source.storage_id && chosen.handle === source.handle) {
+    showToast(pick("目标就是当前目录", "Already in that folder"));
+    return;
+  }
+  // 目标只来自存储根与根目录的直接子目录，除选中文件夹自身外不可能是其子孙目录；
+  // 这里拦截把文件夹移进它自己的操作。
+  const intoSelf = items.some(
+    (item) => item.isFolder && item.object !== undefined && item.object.storage_id === chosen.storageId && item.object.handle === chosen.handle,
+  );
+  if (intoSelf) {
+    showToast(pick("不能把文件夹移到它自己里面", "Cannot move a folder into itself"));
+    return;
+  }
   set({ dialog: null });
   setTimeout(focusRoot, 0);
   const key = deviceKey();

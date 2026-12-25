@@ -1,4 +1,4 @@
-import { computed, Image, Scroll, signal, Text, View } from "nsh";
+import { computed, effect, Image, Scroll, signal, Text, View, type InputRef } from "nsh";
 import { Button, Input } from "nsh/base";
 import type { StorageView } from "lvma-native";
 import { iconUriFor, truncateMiddle } from "../format";
@@ -6,6 +6,7 @@ import {
   accentKey,
   activeSide,
   editingAddressSide,
+  expandLocalPath,
   goUp,
   handleInternalDrop,
   leftPane,
@@ -13,7 +14,9 @@ import {
   navigateLocalPath,
   refreshPane,
   rightPane,
-  searchQuery,
+  searchFocusSide,
+  searchQueries,
+  setSearchQuery,
   showHidden,
   storages,
   switchPaneSource,
@@ -42,9 +45,18 @@ export function PaneHeader(props: { side: Side }) {
   const paneSig = () => (props.side === "left" ? leftPane : rightPane);
   const pane = () => paneSig()();
   const addressDraft = signal("");
+  let searchInput: InputRef | undefined;
+  const query = computed(() => searchQueries()[props.side]);
+
+  effect(() => {
+    if (searchFocusSide() === props.side) {
+      searchInput?.focus();
+      searchFocusSide.set(null);
+    }
+  });
 
   const itemCount = computed(() => {
-    const q = searchQuery().trim().toLowerCase();
+    const q = query().trim().toLowerCase();
     const list = pane().entries;
     if (q.length === 0) return list.length;
     return list.filter((e) => e.name.toLowerCase().includes(q)).length;
@@ -295,6 +307,62 @@ export function PaneHeader(props: { side: Side }) {
               )
             }
 
+            <View
+              style={{
+                width: 128,
+                height: 21,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                paddingHorizontal: 6,
+                borderRadius: 4,
+                backgroundColor: t().surfaceDim,
+                borderWidth: 1,
+                borderColor: query().length > 0 ? t().accentLine : t().border,
+              }}
+            >
+              <Image
+                src={iconUriFor("search", t().text3)}
+                style={{ width: 10, height: 10 }}
+              />
+              <Input
+                ref={(el: InputRef) => {
+                  searchInput = el;
+                }}
+                testID={`search-${props.side}`}
+                value={query()}
+                placeholder="筛选当前目录…"
+                onChange={(e) => setSearchQuery(props.side, e.value)}
+                style={{
+                  flex: 1,
+                  height: 21,
+                  fontSize: 11,
+                  color: t().text,
+                  placeholderColor: t().text3,
+                  backgroundColor: "transparent",
+                  padding: 0,
+                }}
+              />
+              {() =>
+                query().length > 0 ? (
+                  <Button
+                    accessibilityLabel={`清除搜索-${props.side}`}
+                    onPress={() => setSearchQuery(props.side, "")}
+                    style={{
+                      width: 14,
+                      height: 14,
+                      borderRadius: 7,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                    hoverStyle={{ backgroundColor: t().elevHover }}
+                  >
+                    <Text style={{ fontSize: 10.5, color: t().text3 }}>×</Text>
+                  </Button>
+                ) : null
+              }
+            </View>
+
             <Button
               accessibilityLabel="切换显示隐藏文件"
               onPress={() => {
@@ -534,7 +602,8 @@ export function PaneHeader(props: { side: Side }) {
             {(dir) => {
               const isCurrent = () =>
                 pane().source === "mac"
-                  ? pane().localPath === dir().path
+                  ? typeof dir().path === "string" &&
+                    expandLocalPath(pane().localPath) === expandLocalPath(dir().path ?? "")
                   : pane().folderHandle === dir().handle && dir().handle !== 0;
               return (
                 <View

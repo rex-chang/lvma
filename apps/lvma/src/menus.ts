@@ -2,7 +2,6 @@ import { effect } from "nsh";
 import { Application, isAvailable, Menu, type MenuItem } from "nsh/desktop";
 import {
   activeSide,
-  batchRenameOpen,
   bootApp,
   createNewFolder,
   deleteSelected,
@@ -11,12 +10,15 @@ import {
   goUp,
   layoutMode,
   leftPane,
+  openBatchRename,
   openDiagnostics,
-  openFolderOrPreview,
-  quickLookItem,
+  openEntry,
+  previewEntry,
   quickMoveOpen,
   refreshPane,
   rightPane,
+  setLayout,
+  settingsOpen,
   showHidden,
   showToast,
   transferAcrossPanes,
@@ -67,7 +69,7 @@ export function buildAppMenus(): MenuItem[] {
         {
           label: "偏好设置…",
           shortcut: "mod+,",
-          onSelect: () => showToast("偏好设置将在后续版本提供"),
+          onSelect: () => settingsOpen.set(true),
         },
         { type: "separator" },
         { role: "hide", label: "隐藏 驴马" },
@@ -89,7 +91,7 @@ export function buildAppMenus(): MenuItem[] {
           shortcut: "mod+o",
           onSelect: () => {
             const entry = firstSelectedEntry();
-            if (entry) void openFolderOrPreview(activeSide(), entry);
+            if (entry) void openEntry(activeSide(), entry);
           },
         },
         {
@@ -98,9 +100,7 @@ export function buildAppMenus(): MenuItem[] {
           when: "notEditing",
           onSelect: () => {
             const entry = firstSelectedEntry();
-            if (entry && !entry.isFolder) {
-              quickLookItem.set({ side: activeSide(), entry });
-            }
+            if (entry) void previewEntry(activeSide(), entry);
           },
         },
         { type: "separator" },
@@ -117,7 +117,7 @@ export function buildAppMenus(): MenuItem[] {
         {
           label: "批量重命名…",
           shortcut: "mod+shift+r",
-          onSelect: () => batchRenameOpen.set(true),
+          onSelect: () => openBatchRename(activeSide()),
         },
         {
           label: "快速移动到…",
@@ -168,7 +168,7 @@ export function buildAppMenus(): MenuItem[] {
         {
           label: isDual ? "切换为单栏模式" : "切换为 TC 双栏模式",
           shortcut: "mod+\\",
-          onSelect: () => layoutMode.update((m) => (m === "dual" ? "single" : "dual")),
+          onSelect: () => setLayout(layoutMode() === "dual" ? "single" : "dual"),
         },
         {
           label: "互换左右栏",

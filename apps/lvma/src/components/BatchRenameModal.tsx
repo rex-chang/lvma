@@ -1,12 +1,12 @@
-import { Scroll, signal, Text, View } from "nsh";
+import { computed, List, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import type { RenamePair } from "lvma-native";
 import { computeBatchRename, type RenameMode, type RenameRule } from "../rename";
 import {
   accentKey,
-  activeSide,
   applyBatchRename,
   batchRenameOpen,
+  batchRenameSide,
   entryKey,
   leftPane,
   rightPane,
@@ -41,65 +41,68 @@ function buildRule(): RenameRule {
   };
 }
 
+const tabs: Array<{ id: RenameMode; label: string }> = [
+  { id: "replace", label: "查找与替换" },
+  { id: "affix", label: "添加前后缀" },
+  { id: "sequence", label: "序列化编号" },
+];
+
 export function BatchRenameModal() {
-  if (!batchRenameOpen()) return null;
-
-  const t = getTheme(themeMode(), accentKey());
-  const side = activeSide();
-  const pane = side === "left" ? leftPane() : rightPane();
-  const selectedSet = new Set(pane.selectedKeys);
-  const targetEntries =
-    selectedSet.size > 0
-      ? pane.entries.filter((e) => selectedSet.has(entryKey(e)))
-      : pane.entries;
-
-  const items = targetEntries.map((e) => ({
-    key: entryKey(e),
-    name: e.name,
-    isFolder: e.isFolder,
-  }));
-
-  const rule = buildRule();
-  const rows = computeBatchRename(items, rule);
-  const hasConflict = rows.some((r) => r.isConflict);
-  const changedCount = rows.filter((r) => r.isChanged).length;
+  const t = computed(() => getTheme(themeMode(), accentKey()));
+  const side = computed(() => batchRenameSide());
+  const pane = computed(() => (side() === "left" ? leftPane() : rightPane()));
+  const targetEntries = computed(() => {
+    const currentPane = pane();
+    const selectedSet = new Set(currentPane.selectedKeys);
+    return selectedSet.size > 0
+      ? currentPane.entries.filter((entry) => selectedSet.has(entryKey(entry)))
+      : currentPane.entries;
+  });
+  const rows = computed(() => {
+    const items = targetEntries().map((entry) => ({
+      key: entryKey(entry),
+      name: entry.name,
+      isFolder: entry.isFolder,
+    }));
+    const existingNames = pane().entries.map((entry) => entry.name);
+    return computeBatchRename(items, buildRule(), existingNames);
+  });
+  const hasConflict = computed(() => rows().some((row) => row.isConflict));
+  const changedCount = computed(() => rows().filter((row) => row.isChanged).length);
+  const previewHeight = computed(() => Math.max(48, Math.min(200, rows().length * 29)));
 
   const close = () => batchRenameOpen.set(false);
 
   const handleApply = () => {
-    if (hasConflict || changedCount === 0) return;
-    const byKey = new Map(targetEntries.map((e) => [entryKey(e), e]));
+    if (hasConflict() || changedCount() === 0) return;
+    const entries = targetEntries();
+    const previewRows = rows();
+    const byKey = new Map(entries.map((entry) => [entryKey(entry), entry]));
     const pairs: RenamePair[] = [];
-    for (const row of rows) {
+    for (const row of previewRows) {
       if (!row.isChanged) continue;
       const entry = byKey.get(row.key);
       if (!entry) continue;
       pairs.push({
         handle: entry.handle,
-        localPath: pane.source === "mac" ? entry.path : null,
+        localPath: pane().source === "mac" ? entry.path : null,
         newName: row.newName,
       });
     }
-    void applyBatchRename(pairs);
+    void applyBatchRename(side(), pairs);
   };
 
-  const tabs: Array<{ id: RenameMode; label: string }> = [
-    { id: "replace", label: "查找与替换" },
-    { id: "affix", label: "添加前后缀" },
-    { id: "sequence", label: "序列化编号" },
-  ];
-
-  const inputBoxStyle = {
+  const inputBoxStyle = () => ({
     fontSize: 12,
-    color: t.text,
-    placeholderColor: t.text3,
-    backgroundColor: t.surfaceDim,
+    color: t().text,
+    placeholderColor: t().text3,
+    backgroundColor: t().surfaceDim,
     borderWidth: 1,
-    borderColor: t.borderStrong,
+    borderColor: t().borderStrong,
     borderRadius: 5,
     paddingHorizontal: 8,
     paddingVertical: 5,
-  };
+  });
 
   return (
     <View
@@ -127,9 +130,9 @@ export function BatchRenameModal() {
           maxHeight: 500,
           flexDirection: "column",
           borderRadius: 12,
-          backgroundColor: t.elev,
+          backgroundColor: t().elev,
           borderWidth: 1,
-          borderColor: t.borderStrong,
+          borderColor: t().borderStrong,
           overflow: "hidden",
           boxShadow: [{ x: 0, y: 18, blur: 40, color: "rgba(0,0,0,0.52)" }],
         }}
@@ -142,15 +145,15 @@ export function BatchRenameModal() {
             paddingHorizontal: 16,
             paddingVertical: 11,
             borderBottomWidth: 1,
-            borderBottomColor: t.border,
-            backgroundColor: t.chrome,
+            borderBottomColor: t().border,
+            backgroundColor: t().chrome,
           }}
         >
-          <Text style={{ fontSize: 13, fontWeight: "600", color: t.text }}>
-            批量重命名（{targetEntries.length} 项）
+          <Text style={{ fontSize: 13, fontWeight: "600", color: t().text }}>
+            {`批量重命名（${targetEntries().length} 项）`}
           </Text>
           <Button onPress={close} style={{ paddingHorizontal: 6, paddingVertical: 2 }}>
-            <Text style={{ fontSize: 12, color: t.text2 }}>关闭</Text>
+            <Text style={{ fontSize: 12, color: t().text2 }}>关闭</Text>
           </Button>
         </View>
 
@@ -161,142 +164,159 @@ export function BatchRenameModal() {
               gap: 4,
               padding: 3,
               borderRadius: 7,
-              backgroundColor: t.surfaceDim,
+              backgroundColor: t().surfaceDim,
               borderWidth: 1,
-              borderColor: t.border,
+              borderColor: t().border,
             }}
           >
-            {tabs.map((tab) => {
-              const active = modeSignal() === tab.id;
-              return (
-                <Button
-                  onPress={() => modeSignal.set(tab.id)}
-                  style={{
-                    flex: 1,
-                    alignItems: "center",
-                    paddingVertical: 5,
-                    borderRadius: 5,
-                    backgroundColor: active ? t.accentSoft : "transparent",
-                    borderWidth: active ? 1 : 0,
-                    borderColor: active ? t.accentLine : "transparent",
-                  }}
-                >
-                  <Text
+            {() =>
+              tabs.map((tab) => {
+                const active = modeSignal() === tab.id;
+                return (
+                  <Button
+                    onPress={() => modeSignal.set(tab.id)}
                     style={{
-                      fontSize: 12,
-                      color: active ? t.accent : t.text2,
-                      fontWeight: active ? "600" : "400",
+                      flex: 1,
+                      alignItems: "center",
+                      paddingVertical: 5,
+                      borderRadius: 5,
+                      backgroundColor: active ? t().accentSoft : "transparent",
+                      borderWidth: active ? 1 : 0,
+                      borderColor: active ? t().accentLine : "transparent",
                     }}
                   >
-                    {tab.label}
-                  </Text>
-                </Button>
-              );
-            })}
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        color: active ? t().accent : t().text2,
+                        fontWeight: active ? "600" : "400",
+                      }}
+                    >
+                      {tab.label}
+                    </Text>
+                  </Button>
+                );
+              })
+            }
           </View>
 
-          {modeSignal() === "replace" ? (
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <View style={{ flex: 1, flexDirection: "column", gap: 4 }}>
-                <Text style={{ fontSize: 11, color: t.text3 }}>查找内容</Text>
-                <Input
-                  value={findText()}
-                  placeholder="例如：【丹青制作】"
-                  onChange={(e) => findText.set(e.value)}
-                  style={inputBoxStyle}
-                />
+          {() =>
+            modeSignal() === "replace" ? (
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View style={{ flex: 1, flexDirection: "column", gap: 4 }}>
+                  <Text style={{ fontSize: 11, color: t().text3 }}>查找内容</Text>
+                  <Input
+                    testID="batch-find"
+                    value={findText()}
+                    placeholder="例如：【丹青制作】"
+                    onChange={(e) => findText.set(e.value)}
+                    style={inputBoxStyle()}
+                  />
+                </View>
+                <View style={{ flex: 1, flexDirection: "column", gap: 4 }}>
+                  <Text style={{ fontSize: 11, color: t().text3 }}>替换为</Text>
+                  <Input
+                    testID="batch-replace"
+                    value={replaceText()}
+                    placeholder="留空则删除"
+                    onChange={(e) => replaceText.set(e.value)}
+                    style={inputBoxStyle()}
+                  />
+                </View>
               </View>
-              <View style={{ flex: 1, flexDirection: "column", gap: 4 }}>
-                <Text style={{ fontSize: 11, color: t.text3 }}>替换为</Text>
-                <Input
-                  value={replaceText()}
-                  placeholder="留空则删除"
-                  onChange={(e) => replaceText.set(e.value)}
-                  style={inputBoxStyle}
-                />
-              </View>
-            </View>
-          ) : null}
+            ) : null
+          }
 
-          {modeSignal() === "affix" ? (
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <View style={{ flex: 1, flexDirection: "column", gap: 4 }}>
-                <Text style={{ fontSize: 11, color: t.text3 }}>前缀（扩展名前）</Text>
-                <Input
-                  value={prefixText()}
-                  placeholder="例如：2026_"
-                  onChange={(e) => prefixText.set(e.value)}
-                  style={inputBoxStyle}
-                />
+          {() =>
+            modeSignal() === "affix" ? (
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View style={{ flex: 1, flexDirection: "column", gap: 4 }}>
+                  <Text style={{ fontSize: 11, color: t().text3 }}>前缀（扩展名前）</Text>
+                  <Input
+                    testID="batch-prefix"
+                    value={prefixText()}
+                    placeholder="例如：2026_"
+                    onChange={(e) => prefixText.set(e.value)}
+                    style={inputBoxStyle()}
+                  />
+                </View>
+                <View style={{ flex: 1, flexDirection: "column", gap: 4 }}>
+                  <Text style={{ fontSize: 11, color: t().text3 }}>后缀（扩展名前）</Text>
+                  <Input
+                    testID="batch-suffix"
+                    value={suffixText()}
+                    placeholder="例如：_校对版"
+                    onChange={(e) => suffixText.set(e.value)}
+                    style={inputBoxStyle()}
+                  />
+                </View>
               </View>
-              <View style={{ flex: 1, flexDirection: "column", gap: 4 }}>
-                <Text style={{ fontSize: 11, color: t.text3 }}>后缀（扩展名前）</Text>
-                <Input
-                  value={suffixText()}
-                  placeholder="例如：_校对版"
-                  onChange={(e) => suffixText.set(e.value)}
-                  style={inputBoxStyle}
-                />
-              </View>
-            </View>
-          ) : null}
+            ) : null
+          }
 
-          {modeSignal() === "sequence" ? (
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <View style={{ flex: 2, flexDirection: "column", gap: 4 }}>
-                <Text style={{ fontSize: 11, color: t.text3 }}>名称模板</Text>
-                <Input
-                  value={seqTemplate()}
-                  placeholder="例如：灌篮高手_Vol"
-                  onChange={(e) => seqTemplate.set(e.value)}
-                  style={inputBoxStyle}
-                />
+          {() =>
+            modeSignal() === "sequence" ? (
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View style={{ flex: 2, flexDirection: "column", gap: 4 }}>
+                  <Text style={{ fontSize: 11, color: t().text3 }}>名称模板</Text>
+                  <Input
+                    testID="batch-template"
+                    value={seqTemplate()}
+                    placeholder="例如：灌篮高手_Vol"
+                    onChange={(e) => seqTemplate.set(e.value)}
+                    style={inputBoxStyle()}
+                  />
+                </View>
+                <View style={{ flex: 1, flexDirection: "column", gap: 4 }}>
+                  <Text style={{ fontSize: 11, color: t().text3 }}>起始编号</Text>
+                  <Input
+                    testID="batch-start"
+                    value={seqStart()}
+                    keyboardType="numeric"
+                    onChange={(e) => seqStart.set(e.value)}
+                    style={inputBoxStyle()}
+                  />
+                </View>
+                <View style={{ flex: 1, flexDirection: "column", gap: 4 }}>
+                  <Text style={{ fontSize: 11, color: t().text3 }}>补零位数</Text>
+                  <Input
+                    testID="batch-padding"
+                    value={seqPadding()}
+                    keyboardType="numeric"
+                    onChange={(e) => seqPadding.set(e.value)}
+                    style={inputBoxStyle()}
+                  />
+                </View>
               </View>
-              <View style={{ flex: 1, flexDirection: "column", gap: 4 }}>
-                <Text style={{ fontSize: 11, color: t.text3 }}>起始编号</Text>
-                <Input
-                  value={seqStart()}
-                  keyboardType="numeric"
-                  onChange={(e) => seqStart.set(e.value)}
-                  style={inputBoxStyle}
-                />
-              </View>
-              <View style={{ flex: 1, flexDirection: "column", gap: 4 }}>
-                <Text style={{ fontSize: 11, color: t.text3 }}>补零位数</Text>
-                <Input
-                  value={seqPadding()}
-                  keyboardType="numeric"
-                  onChange={(e) => seqPadding.set(e.value)}
-                  style={inputBoxStyle}
-                />
-              </View>
-            </View>
-          ) : null}
+            ) : null
+          }
 
-          {hasConflict ? (
-            <View
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                borderRadius: 6,
-                backgroundColor: "rgba(248, 113, 113, 0.14)",
-                borderWidth: 1,
-                borderColor: "rgba(248, 113, 113, 0.35)",
-              }}
-            >
-              <Text style={{ fontSize: 11.5, color: t.danger, fontWeight: "500" }}>
-                检测到重名冲突或非法文件名，请调整规则后再应用重命名。
-              </Text>
-            </View>
-          ) : null}
+          {() =>
+            hasConflict() ? (
+              <View
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 6,
+                  backgroundColor: "rgba(248, 113, 113, 0.14)",
+                  borderWidth: 1,
+                  borderColor: "rgba(248, 113, 113, 0.35)",
+                }}
+              >
+                <Text style={{ fontSize: 11.5, color: t().danger, fontWeight: "500" }}>
+                  检测到重名冲突或非法文件名，请调整规则后再应用重命名。
+                </Text>
+              </View>
+            ) : null
+          }
 
           <View
             style={{
               flexDirection: "column",
               borderRadius: 8,
               borderWidth: 1,
-              borderColor: t.border,
-              backgroundColor: t.surfaceDim,
+              borderColor: t().border,
+              backgroundColor: t().surfaceDim,
               overflow: "hidden",
             }}
           >
@@ -306,60 +326,62 @@ export function BatchRenameModal() {
                 paddingHorizontal: 10,
                 paddingVertical: 6,
                 borderBottomWidth: 1,
-                borderBottomColor: t.border,
-                backgroundColor: t.chrome,
+                borderBottomColor: t().border,
+                backgroundColor: t().chrome,
               }}
             >
-              <Text style={{ flex: 1, fontSize: 11, color: t.text3 }}>原文件名</Text>
-              <Text style={{ width: 24, fontSize: 11, color: t.text3, textAlign: "center" }}>→</Text>
-              <Text style={{ flex: 1, fontSize: 11, color: t.text3 }}>新文件名</Text>
+              <Text style={{ flex: 1, fontSize: 11, color: t().text3 }}>原文件名</Text>
+              <Text style={{ width: 24, fontSize: 11, color: t().text3, textAlign: "center" }}>→</Text>
+              <Text style={{ flex: 1, fontSize: 11, color: t().text3 }}>新文件名</Text>
             </View>
 
-            <Scroll style={{ maxHeight: 200 }}>
-              <View style={{ flexDirection: "column" }}>
-                {rows.length === 0 ? (
-                  <View style={{ padding: 18, alignItems: "center" }}>
-                    <Text style={{ fontSize: 12, color: t.text3 }}>当前没有可重命名的项目</Text>
-                  </View>
-                ) : (
-                  rows.map((row) => (
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        paddingHorizontal: 10,
-                        paddingVertical: 5,
-                        borderBottomWidth: 1,
-                        borderBottomColor: t.rowLine,
-                        backgroundColor: row.isConflict ? "rgba(248, 113, 113, 0.08)" : "transparent",
-                      }}
-                    >
-                      <Text style={{ flex: 1, fontSize: 11.5, color: t.text2 }}>{row.oldName}</Text>
-                      <Text
-                        style={{
-                          width: 24,
-                          fontSize: 11,
-                          color: row.isConflict ? t.danger : row.isChanged ? t.accent : t.text3,
-                          textAlign: "center",
-                        }}
-                      >
-                        →
-                      </Text>
-                      <Text
-                        style={{
-                          flex: 1,
-                          fontSize: 11.5,
-                          color: row.isConflict ? t.danger : row.isChanged ? t.accent : t.text2,
-                          fontWeight: row.isChanged || row.isConflict ? "500" : "400",
-                        }}
-                      >
-                        {row.newName}
-                      </Text>
-                    </View>
-                  ))
-                )}
-              </View>
-            </Scroll>
+            <List
+              each={rows()}
+              estimatedItemSize={29}
+              keyExtractor={(row) => row.key}
+              style={{ height: previewHeight() }}
+              empty={() => (
+                <View style={{ padding: 18, alignItems: "center" }}>
+                  <Text style={{ fontSize: 12, color: t().text3 }}>当前没有可重命名的项目</Text>
+                </View>
+              )}
+            >
+              {(row) => (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderBottomWidth: 1,
+                    borderBottomColor: t().rowLine,
+                    backgroundColor: row().isConflict ? "rgba(248, 113, 113, 0.08)" : "transparent",
+                  }}
+                >
+                  <Text style={{ flex: 1, fontSize: 11.5, color: t().text2 }}>{row().oldName}</Text>
+                  <Text
+                    style={{
+                      width: 24,
+                      fontSize: 11,
+                      color: row().isConflict ? t().danger : row().isChanged ? t().accent : t().text3,
+                      textAlign: "center",
+                    }}
+                  >
+                    →
+                  </Text>
+                  <Text
+                    style={{
+                      flex: 1,
+                      fontSize: 11.5,
+                      color: row().isConflict ? t().danger : row().isChanged ? t().accent : t().text2,
+                      fontWeight: row().isChanged || row().isConflict ? "500" : "400",
+                    }}
+                  >
+                    {row().newName}
+                  </Text>
+                </View>
+              )}
+            </List>
           </View>
         </View>
 
@@ -371,12 +393,12 @@ export function BatchRenameModal() {
             paddingHorizontal: 16,
             paddingVertical: 11,
             borderTopWidth: 1,
-            borderTopColor: t.border,
-            backgroundColor: t.chrome,
+            borderTopColor: t().border,
+            backgroundColor: t().chrome,
           }}
         >
-          <Text style={{ fontSize: 11.5, color: t.text3, fontVariant: ["tabular-nums"] }}>
-            预计变更 {changedCount} / {rows.length} 项
+          <Text style={{ fontSize: 11.5, color: t().text3, fontVariant: ["tabular-nums"] }}>
+            {`预计变更 ${changedCount()} / ${rows().length} 项`}
           </Text>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button
@@ -385,29 +407,30 @@ export function BatchRenameModal() {
                 paddingHorizontal: 12,
                 paddingVertical: 6,
                 borderRadius: 6,
-                backgroundColor: t.surface,
+                backgroundColor: t().surface,
                 borderWidth: 1,
-                borderColor: t.borderStrong,
+                borderColor: t().borderStrong,
               }}
             >
-              <Text style={{ fontSize: 12, color: t.text }}>取消</Text>
+              <Text style={{ fontSize: 12, color: t().text }}>取消</Text>
             </Button>
             <Button
-              disabled={hasConflict || changedCount === 0}
+              testID="batch-apply"
+              disabled={hasConflict() || changedCount() === 0}
               onPress={handleApply}
               style={{
                 paddingHorizontal: 14,
                 paddingVertical: 6,
                 borderRadius: 6,
-                backgroundColor: hasConflict || changedCount === 0 ? t.borderStrong : t.accent,
-                opacity: hasConflict || changedCount === 0 ? 0.55 : 1,
+                backgroundColor: hasConflict() || changedCount() === 0 ? t().borderStrong : t().accent,
+                opacity: hasConflict() || changedCount() === 0 ? 0.55 : 1,
               }}
             >
               <Text
                 style={{
                   fontSize: 12,
                   fontWeight: "600",
-                  color: hasConflict || changedCount === 0 ? t.text2 : t.accentFg,
+                  color: hasConflict() || changedCount() === 0 ? t().text2 : t().accentFg,
                 }}
               >
                 应用重命名

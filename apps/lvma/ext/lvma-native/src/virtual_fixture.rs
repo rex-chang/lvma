@@ -35,7 +35,9 @@ pub fn create_virtual_engine() -> Engine {
     let device = DeviceInfo::new(
         DeviceKey {
             location_id: info.location_id,
-            serial: info.serial_number.or_else(|| Some(VIRTUAL_SERIAL.to_string())),
+            serial: info
+                .serial_number
+                .or_else(|| Some(VIRTUAL_SERIAL.to_string())),
         },
         info.manufacturer.or_else(|| Some("ONYX".to_string())),
         info.product.or_else(|| Some("Leaf3 (Virtual)".to_string())),
@@ -90,7 +92,6 @@ fn ensure_fixture(base: &Path) -> Result<(), String> {
         let path = books.join(format!("book-{i:03}.{ext}"));
         std::fs::write(&path, format!("lvma virtual book {i}")).map_err(|e| e.to_string())?;
     }
-    std::fs::write(sd_books.join("archive-001.epub"), b"sd archive")
-        .map_err(|e| e.to_string())?;
+    std::fs::write(sd_books.join("archive-001.epub"), b"sd archive").map_err(|e| e.to_string())?;
     std::fs::write(marker, b"ok").map_err(|e| e.to_string())
 }

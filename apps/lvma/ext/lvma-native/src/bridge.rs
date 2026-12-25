@@ -667,8 +667,7 @@ impl LvmaBridge {
                 _ => local_fs::desktop_dir().join(format!("lvma-diagnostics-{timestamp}.json")),
             };
             if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| format!("创建导出目录失败：{e}"))?;
+                std::fs::create_dir_all(parent).map_err(|e| format!("创建导出目录失败：{e}"))?;
             }
             std::fs::write(&target, json).map_err(|e| format!("写入诊断文件失败：{e}"))?;
             Ok(target.to_string_lossy().into_owned())
@@ -1020,8 +1019,7 @@ fn sniff_image_mime(bytes: &[u8]) -> &'static str {
 }
 
 fn encode_base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let b0 = chunk[0];

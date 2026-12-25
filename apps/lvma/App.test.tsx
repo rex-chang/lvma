@@ -199,4 +199,212 @@ describe("lvma virtual device e2e", () => {
     },
     TEST_TIMEOUT_MS,
   );
+
+  test(
+    "batch rename preview updates live and disables apply on conflicts",
+    async () => {
+      const app = await openReadyApp();
+      await app.press("label:更多操作");
+      await app.waitUntil(
+        () => app.texts().some((text) => text.includes("批量重命名")),
+        { timeout: 5_000 },
+      );
+      await app.press("text:批量重命名…");
+      await app.waitUntil(
+        () => app.texts().some((text) => text.includes("查找与替换")),
+        { timeout: 5_000 },
+      );
+
+      await app.type("id:batch-find", "Books");
+      await app.type("id:batch-replace", "Bookz");
+      await app.waitUntil(
+        () => app.texts().some((text) => text.includes("Bookz")),
+        { timeout: 5_000 },
+      );
+      expect(app.enabled("id:batch-apply")).toBe(true);
+
+      await app.clear("id:batch-replace");
+      await app.type("id:batch-replace", "Note");
+      await app.waitUntil(
+        () => app.texts().some((text) => text.includes("检测到重名冲突")),
+        { timeout: 5_000 },
+      );
+      expect(app.enabled("id:batch-apply")).toBe(false);
+
+      await app.press("text:取消");
+      await app.waitUntil(
+        () => !app.texts().some((text) => text.includes("预计变更")),
+        { timeout: 5_000 },
+      );
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "delete requires confirmation and cancelling keeps the device file",
+    async () => {
+      const app = await openReadyApp();
+      await app.press("text:Books >> nth=0");
+      await app.waitUntil(
+        () => app.texts("id:pane-right").some((text) => text.includes("book-000.epub")),
+        { timeout: 5_000 },
+      );
+
+      await app.press("text:book-000.epub");
+      await app.press("label:删除所选");
+      await app.waitFor("id:confirm-delete-modal", { timeout: 5_000 });
+      expect(app.texts().some((text) => text.includes("确认删除（1 项）"))).toBe(true);
+      expect(app.texts().some((text) => text.includes("不可恢复"))).toBe(true);
+      expect(app.texts("id:confirm-delete-modal").some((text) => text.includes("book-000.epub"))).toBe(true);
+
+      await app.press("id:confirm-delete-cancel");
+      await app.waitUntil(() => !app.shows("id:confirm-delete-modal"), { timeout: 5_000 });
+      expect(app.texts("id:pane-right").some((text) => text.includes("book-000.epub"))).toBe(true);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "quick move search filters targets live and excludes the current folder",
+    async () => {
+      const app = await openReadyApp();
+      await app.press("text:Books >> nth=0");
+      await app.waitUntil(
+        () => app.texts("id:pane-right").some((text) => text.includes("book-000.epub")),
+        { timeout: 5_000 },
+      );
+
+      await app.press("text:book-000.epub");
+      await app.press("label:快速移动 (⌘K)");
+      await app.waitFor("id:quick-move-search", { timeout: 5_000 });
+
+      const initialTargets = app.texts("id:quick-move-targets").join("\n");
+      expect(initialTargets).toContain("Downloads");
+      expect(initialTargets).toContain("boox");
+
+      await app.type("id:quick-move-search", "boox");
+      await app.waitUntil(
+        () => app.texts("id:quick-move-targets").some((text) => text.includes("boox")),
+        { timeout: 5_000 },
+      );
+      const filtered = app.texts("id:quick-move-targets").join("\n");
+      expect(filtered).toContain("boox");
+      expect(filtered).not.toContain("Downloads");
+
+      await app.clear("id:quick-move-search");
+      await app.type("id:quick-move-search", "zzzz-no-such-target");
+      await app.waitUntil(
+        () => app.texts("id:quick-move-targets").some((text) => text.includes("未找到匹配的目标目录")),
+        { timeout: 5_000 },
+      );
+      expect(app.texts("id:quick-move-targets").join("\n")).not.toContain("boox");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "open uses system openItem while Space previews without opening",
+    async () => {
+      const opened: unknown[][] = [];
+      const app = await open("./App.tsx", {
+        ...WINDOW,
+        modules: {
+          "lvma-native": {
+            "LvmaBridge.openItem": async (...args: unknown[]) => {
+              opened.push(args);
+              return "";
+            },
+          },
+        },
+      });
+      await app.waitUntil(
+        () => app.texts().some((text) => text.includes("Leaf3 (Virtual)")),
+        { timeout: BOOT_TIMEOUT_MS },
+      );
+      await app.press("text:Books >> nth=0");
+      await app.waitUntil(
+        () => app.texts("id:pane-right").some((text) => text.includes("book-001.pdf")),
+        { timeout: 5_000 },
+      );
+
+      await app.press("text:book-001.pdf");
+      await app.keyboard.press("mod+o");
+      await app.waitUntil(() => opened.length === 1, { timeout: 5_000 });
+      expect(opened[0]?.[0]).toBe(false);
+      expect(opened[0]?.[5]).toBe("book-001.pdf");
+      expect(app.texts().some((text) => text.includes("快速预览"))).toBe(false);
+
+      await app.keyboard.press("space");
+      await app.waitUntil(
+        () => app.texts().some((text) => text.includes("快速预览")),
+        { timeout: 5_000 },
+      );
+      expect(opened.length).toBe(1);
+      await app.press("text:关闭");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "shows transfer dock conflict bar and resolves it via skip",
+    async () => {
+      let uploadStarted = false;
+      let conflictEmitted = false;
+      let resolveCalled = false;
+      const app = await open("./App.tsx", {
+        ...WINDOW,
+        modules: {
+          "lvma-native": {
+            "LvmaBridge.uploadPaths": async () => {
+              uploadStarted = true;
+              return 7;
+            },
+            "LvmaBridge.pollEvents": async () => {
+              if (!uploadStarted || conflictEmitted) return [];
+              conflictEmitted = true;
+              return [
+                {
+                  kind: "conflict_raised",
+                  requestId: 42,
+                  conflictItem: "dup.epub",
+                  existingName: "dup.epub",
+                },
+              ];
+            },
+            "LvmaBridge.resolveConflict": async () => {
+              resolveCalled = true;
+            },
+          },
+        },
+      });
+      await app.waitUntil(
+        () => app.texts().some((text) => text.includes("Leaf3 (Virtual)")),
+        { timeout: BOOT_TIMEOUT_MS },
+      );
+
+      // Press inside the Mac pane makes it active, then Select All via the app menu.
+      await app.press("id:pane-left");
+      await app.keyboard.press("mod+a");
+      await app.press("label:复制到右栏");
+      await app.waitUntil(() => uploadStarted, { timeout: 5_000 });
+      await app.waitUntil(
+        () => app.texts().some((text) => text.includes("同名冲突")),
+        { timeout: 5_000 },
+      );
+      expect(app.texts().some((text) => text.includes("dup.epub"))).toBe(true);
+
+      // 等底部 toast 消失，避免它遮住冲突条上的按钮
+      await app.waitUntil(
+        () => !app.texts().some((text) => text.includes("已开始")),
+        { timeout: 5_000 },
+      );
+      await app.press("text:跳过");
+      await app.waitUntil(
+        () => !app.texts().some((text) => text.includes("同名冲突")),
+        { timeout: 5_000 },
+      );
+      expect(resolveCalled).toBe(true);
+    },
+    TEST_TIMEOUT_MS,
+  );
 });

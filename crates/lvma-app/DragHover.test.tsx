@@ -47,7 +47,7 @@ test("悬停高亮：文件夹行、目录 Tab、整栏与松手提示（dragAnd
   await settle();
   const rowDuring = app.viewStyle("id:row-1-0")?.backgroundColor;
   const paneHintWhileOverRow = viewTexts(app, "id:pane-1").includes("松手放到");
-  const shot1 = await app.screenshot("/Users/<user>/rexob/gits/lvma/.trellis/tasks/12-24-lvma-ui/e2e/drag-hover-folder-row.png").then((b) => b.length).catch((e) => String(e).slice(0, 80));
+  const shot1 = (await app.screenshot(".nsh/drag-hover-folder-row.png")).length;
   console.log("shot1", shot1);
   expect(rowDuring).not.toBe(rowBefore);
   expect(paneHintWhileOverRow).toBe(false);
@@ -63,7 +63,7 @@ test("悬停高亮：文件夹行、目录 Tab、整栏与松手提示（dragAnd
   await app.dragAndHold("id:row-0-0", "id:dirtab-1-1");
   await settle();
   const tabDuring = app.viewStyle("id:dirtab-1-1")?.backgroundColor;
-  const shot2 = await app.screenshot("/Users/<user>/rexob/gits/lvma/.trellis/tasks/12-24-lvma-ui/e2e/drag-hover-dir-tab.png").then((b) => b.length).catch((e) => String(e).slice(0, 80));
+  const shot2 = (await app.screenshot(".nsh/drag-hover-dir-tab.png")).length;
   console.log("shot2", shot2);
   expect(tabDuring).not.toBe(tabBefore);
   await app.drop();
@@ -78,7 +78,7 @@ test("悬停高亮：文件夹行、目录 Tab、整栏与松手提示（dragAnd
   await settle();
   const paneDuring = app.viewStyle("id:pane-1")?.backgroundColor;
   const hintShown = app.texts("id:drop-hint-1").length > 0 && viewTexts(app, "id:drop-hint-1").includes("松手放到");
-  const shot3 = await app.screenshot("/Users/<user>/rexob/gits/lvma/.trellis/tasks/12-24-lvma-ui/e2e/drag-hover-pane.png").then((b) => b.length).catch((e) => String(e).slice(0, 80));
+  const shot3 = (await app.screenshot(".nsh/drag-hover-pane.png")).length;
   console.log("shot3", shot3);
   expect(paneDuring).not.toBe(paneBefore);
   expect(hintShown).toBe(true);

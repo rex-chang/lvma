@@ -1,5 +1,5 @@
 import { computed, Image, Text, View } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Button } from "nsh/base";
 import { iconUriFor } from "../format";
 import {
   accentKey,
@@ -9,10 +9,10 @@ import {
   entryKey,
   layoutMode,
   leftPane,
-  quickLookItem,
+  previewEntry,
   quickMoveOpen,
   rightPane,
-  searchQuery,
+  setLayout,
   showToast,
   themeMode,
   viewMode,
@@ -28,7 +28,7 @@ function openQuickLookForSelection(): void {
     showToast("请先选择要预览的项目");
     return;
   }
-  quickLookItem.set({ side, entry });
+  void previewEntry(side, entry);
 }
 
 function ToolbarIconButton(props: {
@@ -113,13 +113,13 @@ export function Topbar() {
           icon="single"
           label="单栏布局"
           active={layoutMode() === "single"}
-          onPress={() => layoutMode.set("single")}
+          onPress={() => setLayout("single")}
         />
         <ToolbarIconButton
           icon="dual"
           label="TC 双栏布局"
           active={layoutMode() === "dual"}
-          onPress={() => layoutMode.set("dual")}
+          onPress={() => setLayout("dual")}
         />
       </View>
 
@@ -180,62 +180,6 @@ export function Topbar() {
         />
       </View>
 
-      <View
-        style={{
-          marginLeft: "auto",
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 6,
-        }}
-      >
-        <View
-          style={{
-            width: 186,
-            height: 25,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 5,
-            paddingHorizontal: 8,
-            borderRadius: 6,
-            backgroundColor: t().surfaceDim,
-            borderWidth: 1,
-            borderColor: t().border,
-          }}
-        >
-          <Image src={iconUriFor("search", t().text3)} style={{ width: 12, height: 12 }} />
-          <Input
-            value={searchQuery()}
-            placeholder="筛选当前目录…"
-            onChange={(e) => searchQuery.set(e.value)}
-            style={{
-              flex: 1,
-              fontSize: 12,
-              color: t().text,
-              placeholderColor: t().text3,
-              backgroundColor: "transparent",
-              padding: 0,
-            }}
-          />
-          {() =>
-            searchQuery().length > 0 ? (
-              <Button
-                accessibilityLabel="清空搜索"
-                onPress={() => searchQuery.set("")}
-                style={{
-                  width: 16,
-                  height: 16,
-                  borderRadius: 8,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-                hoverStyle={{ backgroundColor: t().elevHover }}
-              >
-                <Text style={{ fontSize: 11, color: t().text3 }}>×</Text>
-              </Button>
-            ) : null
-          }
-        </View>
-      </View>
     </View>
   );
 }

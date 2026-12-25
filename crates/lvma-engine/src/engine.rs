@@ -15,7 +15,7 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 use crate::diagnostics::{self, Diagnostics};
-use crate::error::{Failure, FailureKind, exclusive, no_session};
+use crate::error::{Failure, FailureKind, classify, exclusive, no_session};
 use crate::event::{Event, SessionState};
 use crate::model::{
     ConflictChoice, ConflictPolicy, CopyItem, CopyOutcome, CopyReport, CopyRoute, DeleteReport,
@@ -152,6 +152,8 @@ struct TransferSlot {
 pub(crate) struct SessionHandle {
     device: Arc<Mutex<Option<Arc<MtpDevice>>>>,
     storages: Arc<std::sync::Mutex<Vec<StorageInfo>>>,
+    /// 会话还活着（已连接且未断开/未关闭）。冲突询问等操作会轮询它，会话断开时立即结束等待。
+    alive: Arc<AtomicBool>,
 }
 
 impl SessionHandle {
@@ -159,7 +161,16 @@ impl SessionHandle {
         Self {
             device: Arc::new(Mutex::new(Some(Arc::new(opened.device)))),
             storages: Arc::new(std::sync::Mutex::new(opened.storages)),
+            alive: Arc::new(AtomicBool::new(true)),
         }
+    }
+
+    pub(crate) fn alive_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.alive)
+    }
+
+    fn mark_dead(&self) {
+        self.alive.store(false, Ordering::Relaxed);
     }
 
     pub(crate) fn storages_snapshot(&self) -> Vec<StorageInfo> {
@@ -191,6 +202,7 @@ impl SessionHandle {
     }
 
     async fn close(&self) {
+        self.mark_dead();
         let taken = self.device.lock().await.take();
         drop(taken);
     }
@@ -292,7 +304,7 @@ impl Engine {
     /// 当前能看到的设备。会顺手重新枚举一次。
     pub async fn list_devices(&self) -> Result<Vec<DeviceInfo>, Failure> {
         let core = self.core()?;
-        self.call(async move { Ok(core.rescan().await) }).await
+        self.call(async move { core.rescan().await }).await
     }
 
     /// 让引擎重新枚举设备并发出 `DevicesChanged`。UI 在窗口回到前台时可以调。
@@ -318,8 +330,8 @@ impl Engine {
         let core = self.core()?;
         self.call(async move {
             let handle = core.session(&key).await.ok_or_else(no_session)?;
-            let storages = handle
-                .with_device(async |device| session::read_storages(device).await)
+            let storages = core
+                .device_op(&key, async |device| session::read_storages(device).await)
                 .await?;
             handle.set_storages(storages.clone());
             Ok(storages)
@@ -590,45 +602,64 @@ impl Core {
     }
 
     /// 重新枚举设备：发 `DevicesChanged`，处理到达和离开。
-    pub(crate) async fn rescan(self: &Arc<Self>) -> Vec<DeviceInfo> {
+    /// 枚举失败时返回错误，保留上一次已知设备列表，不会误报「设备已拔出」。
+    pub(crate) async fn rescan(self: &Arc<Self>) -> Result<Vec<DeviceInfo>, Failure> {
         let devices: Vec<DeviceInfo> = match &self.fixed_devices {
             Some(fixed) => fixed.clone(),
             None => MtpDevice::list_devices()
-                .unwrap_or_default()
+                .map_err(|error| classify(&error))?
                 .iter()
                 .map(DeviceInfo::from_mtp)
                 .collect(),
         };
         self.apply_devices(devices.clone()).await;
-        devices
+        Ok(devices)
+    }
+
+    async fn known_devices(&self) -> Vec<DeviceInfo> {
+        self.state.lock().await.devices.clone()
     }
 
     async fn apply_devices(self: &Arc<Self>, devices: Vec<DeviceInfo>) {
-        let (changed, arrived, left) = {
+        let (changed, left, resumes) = {
             let mut state = self.state.lock().await;
             let old = std::mem::replace(&mut state.devices, devices.clone());
             let same =
                 old.len() == devices.len() && old.iter().all(|device| devices.contains(device));
-            let arrived: Vec<(DeviceKey, DeviceKey)> = devices
-                .iter()
-                .filter(|device| !old.contains(device))
-                .filter_map(|device| {
-                    let session_key = state
-                        .sessions
-                        .keys()
-                        .find(|key| key.same_device(&device.key))?
-                        .clone();
-                    Some((session_key, device.key.clone()))
-                })
-                .collect();
-            let left: Vec<DeviceKey> = old
-                .iter()
-                .filter(|device| {
-                    !devices.contains(device) && state.sessions.contains_key(&device.key)
-                })
-                .map(|device| device.key.clone())
-                .collect();
-            (!same, arrived, left)
+            // 离开的设备：按「同一台设备」匹配会话（换口重连后会话键仍是旧位置）。
+            let mut left: Vec<DeviceKey> = Vec::new();
+            for device in &old {
+                if devices.contains(device) {
+                    continue;
+                }
+                let session_key = state.sessions.iter().find_map(|(slot_key, slot)| {
+                    (slot_key.same_device(&device.key) || slot.device_key.same_device(&device.key))
+                        .then(|| slot_key.clone())
+                });
+                if let Some(key) = session_key
+                    && !left.contains(&key)
+                {
+                    left.push(key);
+                }
+            }
+            // 当前可见设备：更新会话记录的最新位置；已断开但仍在列表里的会话重新开始重连。
+            let mut resumes: Vec<(DeviceKey, DeviceKey)> = Vec::new();
+            for device in &devices {
+                let session_key = state.sessions.iter().find_map(|(slot_key, slot)| {
+                    (slot_key.same_device(&device.key) || slot.device_key.same_device(&device.key))
+                        .then(|| slot_key.clone())
+                });
+                let Some(session_key) = session_key else {
+                    continue;
+                };
+                if let Some(slot) = state.sessions.get_mut(&session_key) {
+                    slot.device_key = device.key.clone();
+                    if !slot.is_ready && slot.reconnect_task.is_none() {
+                        resumes.push((session_key, device.key.clone()));
+                    }
+                }
+            }
+            (!same, left, resumes)
         };
         if changed {
             emit(self, Event::DevicesChanged { devices });
@@ -636,37 +667,63 @@ impl Core {
         for key in left {
             self.mark_disconnected(&key, "设备已拔出".to_string()).await;
         }
-        for (session_key, device_key) in arrived {
+        for (session_key, device_key) in resumes {
             self.spawn_reconnect(session_key, device_key).await;
         }
     }
 
+    async fn session_key_for(&self, key: &DeviceKey) -> Option<DeviceKey> {
+        let state = self.state.lock().await;
+        if state.sessions.contains_key(key) {
+            return Some(key.clone());
+        }
+        state.sessions.iter().find_map(|(slot_key, slot)| {
+            (slot_key.same_device(key) || slot.device_key.same_device(key))
+                .then(|| slot_key.clone())
+        })
+    }
+
     pub(crate) async fn session(&self, key: &DeviceKey) -> Option<SessionHandle> {
         let state = self.state.lock().await;
-        state
-            .sessions
-            .get(key)
-            .filter(|slot| slot.is_ready)
-            .map(|slot| slot.handle.clone())
+        if let Some(slot) = state.sessions.get(key) {
+            return slot.is_ready.then(|| slot.handle.clone());
+        }
+        state.sessions.iter().find_map(|(slot_key, slot)| {
+            (slot.is_ready && (slot_key.same_device(key) || slot.device_key.same_device(key)))
+                .then(|| slot.handle.clone())
+        })
     }
 
-    async fn has_session(&self, key: &DeviceKey) -> bool {
-        self.state.lock().await.sessions.contains_key(key)
+    async fn ready_session(&self, key: &DeviceKey) -> Option<(DeviceKey, SessionHandle)> {
+        let state = self.state.lock().await;
+        if let Some(slot) = state.sessions.get(key)
+            && slot.is_ready
+        {
+            return Some((key.clone(), slot.handle.clone()));
+        }
+        state.sessions.iter().find_map(|(slot_key, slot)| {
+            (slot.is_ready && (slot_key.same_device(key) || slot.device_key.same_device(key)))
+                .then(|| (slot_key.clone(), slot.handle.clone()))
+        })
     }
 
-    /// 连上一台设备。已经有就绪的会话时直接返回它。
+    /// 连上一台设备。已经有就绪的会话（含换口后的同一台设备）时直接返回它。
     pub(crate) async fn connect(self: &Arc<Self>, key: DeviceKey) -> Result<SessionInfo, Failure> {
-        if let Some(handle) = self.session(&key).await {
+        if let Some((session_key, handle)) = self.ready_session(&key).await {
             return Ok(SessionInfo {
-                key,
+                key: session_key,
                 storages: handle.storages_snapshot(),
             });
         }
+        let session_key = self
+            .session_key_for(&key)
+            .await
+            .unwrap_or_else(|| key.clone());
         let opened = match session::open(&key).await {
             Ok(opened) => opened,
             Err(failure) => return Err(self.refine_failure(failure).await),
         };
-        self.attach_ready(&key, key.clone(), opened).await
+        self.attach_ready(&session_key, key, opened).await
     }
 
     /// 接口被独占时，问一下系统是谁占着，好让失败种类说对。
@@ -674,7 +731,10 @@ impl Core {
         if !matches!(failure.kind, FailureKind::OccupiedByApp { .. }) {
             return failure;
         }
-        let snapshot = self.probe.snapshot();
+        let probe = Arc::clone(&self.probe);
+        let snapshot = tokio::task::spawn_blocking(move || probe.snapshot())
+            .await
+            .unwrap_or_default();
         match diagnostics::exclusive_holder(&snapshot) {
             Some(holder) => exclusive(holder),
             None => Failure::new(
@@ -702,6 +762,7 @@ impl Core {
             device,
         ));
         let storages = handle.storages_snapshot();
+        let mut replaced_handle = None;
         {
             let mut state = self.state.lock().await;
             let reconnect_task = state
@@ -709,6 +770,7 @@ impl Core {
                 .get_mut(session_key)
                 .and_then(|slot| slot.reconnect_task.take());
             if let Some(old) = state.sessions.remove(session_key) {
+                replaced_handle = Some(old.handle.clone());
                 abort_session_tasks(old);
             }
             if let Some(task) = reconnect_task {
@@ -725,6 +787,9 @@ impl Core {
                 },
             );
         }
+        if let Some(old) = replaced_handle {
+            old.close().await;
+        }
         emit(
             self,
             Event::SessionChanged {
@@ -739,12 +804,24 @@ impl Core {
     }
 
     pub(crate) async fn disconnect(&self, key: &DeviceKey) {
-        let slot = self.state.lock().await.sessions.remove(key);
+        let Some(slot_key) = self.session_key_for(key).await else {
+            return;
+        };
+        let slot = self.state.lock().await.sessions.remove(&slot_key);
         let Some(slot) = slot else { return };
         let handle = slot.handle.clone();
         abort_session_tasks(slot);
         handle.close().await;
-        self.cancel_transfers_of(key, false).await;
+        self.cancel_transfers_of(&slot_key, false).await;
+        emit(
+            self,
+            Event::SessionChanged {
+                key: slot_key,
+                state: SessionState::Disconnected {
+                    reason: "用户已断开".to_string(),
+                },
+            },
+        );
     }
 
     async fn mark_disconnected(&self, key: &DeviceKey, reason: String) {
@@ -782,18 +859,29 @@ impl Core {
         if slot.is_ready || slot.reconnect_task.is_some() {
             return;
         }
-        slot.device_key = device_key.clone();
+        slot.device_key = device_key;
         let core = Arc::clone(self);
-        slot.reconnect_task = Some(tokio::spawn(async move {
-            core.reconnect(session_key, device_key).await
-        }));
+        slot.reconnect_task = Some(tokio::spawn(
+            async move { core.reconnect(session_key).await },
+        ));
     }
 
-    async fn reconnect(self: &Arc<Self>, session_key: DeviceKey, device_key: DeviceKey) {
+    async fn reconnect(self: &Arc<Self>, session_key: DeviceKey) {
         loop {
-            if self.is_shutting_down() || !self.has_session(&session_key).await {
+            if self.is_shutting_down() {
                 return;
             }
+            // 每次重试都取会话当前记录的位置：设备换口后 `device_key` 会被更新。
+            let device_key = {
+                let state = self.state.lock().await;
+                state
+                    .sessions
+                    .get(&session_key)
+                    .map(|slot| slot.device_key.clone())
+            };
+            let Some(device_key) = device_key else {
+                return;
+            };
             match session::open(&device_key).await {
                 Ok(opened) => {
                     let _ = self.attach_ready(&session_key, device_key, opened).await;
@@ -819,8 +907,14 @@ impl Core {
     }
 
     pub(crate) async fn diagnose(self: &Arc<Self>) -> Diagnostics {
-        let devices = self.rescan().await;
-        let snapshot: SystemSnapshot = self.probe.snapshot();
+        let devices = match self.rescan().await {
+            Ok(devices) => devices,
+            Err(_) => self.known_devices().await,
+        };
+        let probe = Arc::clone(&self.probe);
+        let snapshot: SystemSnapshot = tokio::task::spawn_blocking(move || probe.snapshot())
+            .await
+            .unwrap_or_default();
         let verdict = diagnostics::verdict(&devices, &snapshot);
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -993,18 +1087,54 @@ impl Core {
         destination: ObjectRef,
         policy: ConflictPolicy,
     ) -> Result<MoveReport, Failure> {
-        self.session(key).await.ok_or_else(no_session)?;
-        let mut gate = transfer::ConflictGate::new(policy);
+        let handle = self.session(key).await.ok_or_else(no_session)?;
+        let mut gate = transfer::ConflictGate::with_cancel(policy, handle.alive_flag());
+        let mut index = transfer::DestinationIndex::new();
         let mut report = MoveReport::default();
         for object in objects {
             if self.is_shutting_down() {
                 break;
             }
-            report
-                .items
-                .push(self.move_one(key, *object, destination, &mut gate).await);
+            report.items.push(
+                self.move_one(key, *object, destination, &mut gate, &mut index)
+                    .await,
+            );
         }
         Ok(report)
+    }
+
+    /// 目标不能在源自身或源的子树里（否则移动/复制会自我吞噬或无限递归）。
+    async fn validate_destination(
+        self: &Arc<Self>,
+        key: &DeviceKey,
+        object: ObjectRef,
+        is_folder: bool,
+        destination: ObjectRef,
+    ) -> Result<(), Failure> {
+        if destination.storage_id != object.storage_id {
+            return Ok(());
+        }
+        if destination == object {
+            return Err(Failure::new(
+                FailureKind::InvalidName,
+                "不能移动或复制到条目自身".to_string(),
+            ));
+        }
+        if !is_folder {
+            return Ok(());
+        }
+        let inside = self
+            .device_op(key, async |device| {
+                session::is_descendant(device, object, destination).await
+            })
+            .await?;
+        if inside {
+            return Err(Failure::new(
+                FailureKind::InvalidName,
+                "不能把文件夹移动或复制到它自己的子目录".to_string(),
+            ));
+        }
+        Ok(())
     }
 
     async fn move_one(
@@ -1013,6 +1143,7 @@ impl Core {
         object: ObjectRef,
         destination: ObjectRef,
         gate: &mut transfer::ConflictGate,
+        index: &mut transfer::DestinationIndex,
     ) -> MoveItem {
         let fallback_name = format!("#{}", object.handle);
         let info = match self
@@ -1031,11 +1162,29 @@ impl Core {
         };
         let name = info.filename.clone();
         let is_folder = info.is_folder();
-        let resolved =
-            transfer::resolve_device_destination(self, key, destination, &name, is_folder, gate)
-                .await;
-        let final_name = match resolved {
-            Ok(Some(final_name)) => final_name,
+        if let Err(failure) = self
+            .validate_destination(key, object, is_folder, destination)
+            .await
+        {
+            return MoveItem {
+                name,
+                outcome: MoveOutcome::Failed(failure),
+            };
+        }
+        let mut dest = match index
+            .resolve(
+                self,
+                key,
+                destination,
+                &name,
+                is_folder,
+                false,
+                gate,
+                Some(object),
+            )
+            .await
+        {
+            Ok(Some(dest)) => dest,
             Ok(None) => {
                 return MoveItem {
                     name,
@@ -1049,8 +1198,67 @@ impl Core {
                 };
             }
         };
-        self.place_moved(key, object, destination, name, final_name)
+        let final_name = dest.name.clone();
+        let was_renamed = final_name != name;
+        // 保留两者：先在原处改成新名字，再挪过去；不然挪过去会盖掉目标里已有的同名条目。
+        if was_renamed
+            && let Err(failure) = self
+                .device_op(key, async |device| {
+                    session::rename(device, object, &final_name).await
+                })
+                .await
+        {
+            return MoveItem {
+                name,
+                outcome: MoveOutcome::Failed(failure),
+            };
+        }
+        match self
+            .place_moved(key, object, destination, &final_name)
             .await
+        {
+            Ok(route) => {
+                if let Err(failure) = index.commit(self, key, &mut dest).await {
+                    return MoveItem {
+                        name,
+                        outcome: MoveOutcome::Failed(failure),
+                    };
+                }
+                index.invalidate(destination);
+                MoveItem {
+                    name,
+                    outcome: MoveOutcome::Moved {
+                        route,
+                        name: final_name,
+                    },
+                }
+            }
+            Err(mut failure) => {
+                if was_renamed
+                    && let Err(restore) = self
+                        .device_op(key, async |device| {
+                            session::rename(device, object, &name).await
+                        })
+                        .await
+                {
+                    failure = transfer::with_note(
+                        failure,
+                        format!(
+                            "源条目改名未还原（当前名 {final_name}）：{}",
+                            restore.detail
+                        ),
+                    );
+                }
+                if let Err(error) = index.rollback(self, key, dest).await {
+                    failure =
+                        transfer::with_note(failure, format!("旧目标还原失败：{}", error.detail));
+                }
+                MoveItem {
+                    name,
+                    outcome: MoveOutcome::Failed(failure),
+                }
+            }
+        }
     }
 
     async fn place_moved(
@@ -1058,74 +1266,28 @@ impl Core {
         key: &DeviceKey,
         object: ObjectRef,
         destination: ObjectRef,
-        name: String,
-        final_name: String,
-    ) -> MoveItem {
+        final_name: &str,
+    ) -> Result<MoveRoute, Failure> {
         let Some(handle) = self.session(key).await else {
-            return MoveItem {
-                name,
-                outcome: MoveOutcome::Failed(no_session()),
-            };
+            return Err(no_session());
         };
-        // 保留两者：先在原处改成新名字，再挪过去；不然挪过去会盖掉目标里已有的同名条目。
-        if final_name != name {
-            let renamed = self
-                .device_op(key, async |device| {
-                    session::rename(device, object, &final_name).await
-                })
-                .await;
-            if let Err(failure) = renamed {
-                return MoveItem {
-                    name,
-                    outcome: MoveOutcome::Failed(failure),
-                };
-            }
-        }
         let hooks = self.hooks.place_hooks();
         let placed = handle
             .with_device(async |device| {
                 Ok(session::place_object(device, object, destination, hooks).await)
             })
             .await;
-        let (placed_handle, route) = match placed {
-            Ok(Ok(placed)) => placed,
+        match placed {
+            Ok(Ok((_, route))) => Ok(route),
             Ok(Err(session::PlaceFailure::Unsupported)) => {
-                return match transfer::relay_move(self, key, object, destination, &final_name).await
-                {
-                    Ok(()) => MoveItem {
-                        name,
-                        outcome: MoveOutcome::Moved {
-                            route: MoveRoute::HostRelay,
-                            name: final_name,
-                        },
-                    },
-                    Err(failure) => MoveItem {
-                        name,
-                        outcome: MoveOutcome::Failed(failure),
-                    },
-                };
+                transfer::relay_move(self, key, object, destination, final_name).await?;
+                Ok(MoveRoute::HostRelay)
             }
             Ok(Err(session::PlaceFailure::Failed(failure))) => {
                 self.note_op_failure(key, &failure).await;
-                return MoveItem {
-                    name,
-                    outcome: MoveOutcome::Failed(failure),
-                };
+                Err(failure)
             }
-            Err(failure) => {
-                return MoveItem {
-                    name,
-                    outcome: MoveOutcome::Failed(failure),
-                };
-            }
-        };
-        let _ = placed_handle;
-        MoveItem {
-            name,
-            outcome: MoveOutcome::Moved {
-                route,
-                name: final_name,
-            },
+            Err(failure) => Err(failure),
         }
     }
 
@@ -1136,16 +1298,18 @@ impl Core {
         destination: ObjectRef,
         policy: ConflictPolicy,
     ) -> Result<CopyReport, Failure> {
-        self.session(key).await.ok_or_else(no_session)?;
-        let mut gate = transfer::ConflictGate::new(policy);
+        let handle = self.session(key).await.ok_or_else(no_session)?;
+        let mut gate = transfer::ConflictGate::with_cancel(policy, handle.alive_flag());
+        let mut index = transfer::DestinationIndex::new();
         let mut report = CopyReport::default();
         for object in objects {
             if self.is_shutting_down() {
                 break;
             }
-            report
-                .items
-                .push(self.copy_one(key, *object, destination, &mut gate).await);
+            report.items.push(
+                self.copy_one(key, *object, destination, &mut gate, &mut index)
+                    .await,
+            );
         }
         Ok(report)
     }
@@ -1156,6 +1320,7 @@ impl Core {
         object: ObjectRef,
         destination: ObjectRef,
         gate: &mut transfer::ConflictGate,
+        index: &mut transfer::DestinationIndex,
     ) -> CopyItem {
         let fallback_name = format!("#{}", object.handle);
         let info = match self
@@ -1174,11 +1339,29 @@ impl Core {
         };
         let name = info.filename.clone();
         let is_folder = info.is_folder();
-        let resolved =
-            transfer::resolve_device_destination(self, key, destination, &name, is_folder, gate)
-                .await;
-        let final_name = match resolved {
-            Ok(Some(final_name)) => final_name,
+        if let Err(failure) = self
+            .validate_destination(key, object, is_folder, destination)
+            .await
+        {
+            return CopyItem {
+                name,
+                outcome: CopyOutcome::Failed(failure),
+            };
+        }
+        let mut dest = match index
+            .resolve(
+                self,
+                key,
+                destination,
+                &name,
+                is_folder,
+                false,
+                gate,
+                Some(object),
+            )
+            .await
+        {
+            Ok(Some(dest)) => dest,
             Ok(None) => {
                 return CopyItem {
                     name,
@@ -1192,27 +1375,55 @@ impl Core {
                 };
             }
         };
-        // 保留两者时源处不改名，只能经本机中转按新名字写入。
-        if final_name != name {
-            return match transfer::relay_copy(self, key, object, destination, &final_name).await {
-                Ok(()) => CopyItem {
+        let final_name = dest.name.clone();
+        let copied = if final_name != name {
+            // 保留两者时源处不改名，只能经本机中转按新名字写入。
+            transfer::relay_copy(self, key, object, destination, &final_name)
+                .await
+                .map(|()| CopyRoute::HostRelay)
+        } else {
+            self.copy_device_or_relay(key, object, destination, &final_name)
+                .await
+        };
+        match copied {
+            Ok(route) => {
+                if let Err(failure) = index.commit(self, key, &mut dest).await {
+                    return CopyItem {
+                        name,
+                        outcome: CopyOutcome::Failed(failure),
+                    };
+                }
+                index.invalidate(destination);
+                CopyItem {
                     name,
                     outcome: CopyOutcome::Copied {
-                        route: CopyRoute::HostRelay,
+                        route,
                         name: final_name,
                     },
-                },
-                Err(failure) => CopyItem {
+                }
+            }
+            Err(mut failure) => {
+                if let Err(error) = index.rollback(self, key, dest).await {
+                    failure =
+                        transfer::with_note(failure, format!("旧目标还原失败：{}", error.detail));
+                }
+                CopyItem {
                     name,
                     outcome: CopyOutcome::Failed(failure),
-                },
-            };
+                }
+            }
         }
+    }
+
+    async fn copy_device_or_relay(
+        self: &Arc<Self>,
+        key: &DeviceKey,
+        object: ObjectRef,
+        destination: ObjectRef,
+        final_name: &str,
+    ) -> Result<CopyRoute, Failure> {
         let Some(handle) = self.session(key).await else {
-            return CopyItem {
-                name,
-                outcome: CopyOutcome::Failed(no_session()),
-            };
+            return Err(no_session());
         };
         let hooks = self.hooks.place_hooks();
         let copied = handle
@@ -1221,39 +1432,16 @@ impl Core {
             })
             .await;
         match copied {
-            Ok(Ok(_)) => CopyItem {
-                name: name.clone(),
-                outcome: CopyOutcome::Copied {
-                    route: CopyRoute::DeviceCopy,
-                    name,
-                },
-            },
+            Ok(Ok(_)) => Ok(CopyRoute::DeviceCopy),
             Ok(Err(session::PlaceFailure::Unsupported)) => {
-                match transfer::relay_copy(self, key, object, destination, &final_name).await {
-                    Ok(()) => CopyItem {
-                        name: name.clone(),
-                        outcome: CopyOutcome::Copied {
-                            route: CopyRoute::HostRelay,
-                            name,
-                        },
-                    },
-                    Err(failure) => CopyItem {
-                        name,
-                        outcome: CopyOutcome::Failed(failure),
-                    },
-                }
+                transfer::relay_copy(self, key, object, destination, final_name).await?;
+                Ok(CopyRoute::HostRelay)
             }
             Ok(Err(session::PlaceFailure::Failed(failure))) => {
                 self.note_op_failure(key, &failure).await;
-                CopyItem {
-                    name,
-                    outcome: CopyOutcome::Failed(failure),
-                }
+                Err(failure)
             }
-            Err(failure) => CopyItem {
-                name,
-                outcome: CopyOutcome::Failed(failure),
-            },
+            Err(failure) => Err(failure),
         }
     }
 
@@ -1278,7 +1466,7 @@ impl Core {
     async fn cancel_transfers_of(&self, key: &DeviceKey, is_disconnect: bool) {
         let mut state = self.state.lock().await;
         for slot in state.transfers.values_mut() {
-            if &slot.key == key {
+            if &slot.key == key || slot.key.same_device(key) {
                 slot.cancel.store(true, Ordering::Relaxed);
                 slot.disconnected |= is_disconnect;
             }
@@ -1298,6 +1486,9 @@ impl Core {
         self.is_shutting_down.store(true, Ordering::Relaxed);
         let tasks: Vec<JoinHandle<()>> = {
             let mut state = self.state.lock().await;
+            for slot in state.sessions.values() {
+                slot.handle.mark_dead();
+            }
             for slot in state.transfers.values() {
                 slot.cancel.store(true, Ordering::Relaxed);
             }
