@@ -1,75 +1,32 @@
-# 驴马
+# 驴马（lvma）应用 · `crates/lvma-app`
 
-A TSX app extended with Rust. `App.tsx` is the app (split it into modules under `src/` as it grows), and its Rust lives
-in `ext/`: `ext/app-native` is an [nshm](https://nsh.dev/docs/nshm) of the app's own, listed in `nsh.json` `"dependencies"` by
-path, whose `#[native_module("app-native")]` exports a component (`Badge`), a module (`Format`) and a class
-(`Counter`) that `App.tsx` imports from `app-native`.
+基于 [nsh](https://nsh.dev) 的 macOS 应用：TSX 界面 + `ext/lvma-native` 原生桥（Rust nshm，依赖 `crates/lvma-engine`）。
+
+## 结构
 
 ```text
-App.tsx              the entry
-src/                 the app's TSX modules
-ext/                 the app's Rust: one nshm crate per directory
-└── app-native/
-    ├── Cargo.toml
-    └── src/lib.rs
-nsh.json             "dependencies": { "app-native": { "path": "ext/app-native" } }
+App.tsx              应用入口（Native Shell 窗口 + Split Graphite 根视图）
+src/                 界面与状态模块（ui.tsx、state.ts、menu.ts、i18n.ts、theme.ts、bridge.ts、keys.ts、format.ts、types.ts）
+ext/lvma-native/     原生桥：暴露引擎的 MTP 会话、目录、传输、诊断与本地文件访问
+nsh.json             应用名、id（dev.lvma.app）、版本与原生模块依赖
+nsh.lock             原生模块锁文件
 ```
 
-Add another crate with `cargo new --lib ext/<name>` and `nsh add --path ext/<name>`.
+生成文件在 `.nsh/`（runner 源与默认打包产物），构建输出在 `target/`，均已忽略。
+
+## 开发
 
 ```sh
-nsh run                      # this machine's backend; --target ios, android, web, macos, linux, windows or gpui
-nsh check                    # type checks App.tsx against the declarations generated from it
-nsh test                     # App.test.tsx, headless (cargo test in ext/<crate> for the Rust); --target to run it on a platform
-nsh package --target web     # or ios, android, macos, linux, windows
+nsh run                      # 运行应用（--target macos 等）
+nsh check                    # 类型检查
+nsh test                     # 界面测试（App/States/Virtual/DragHover.test.tsx）
+nsh package --target macos   # 打包
 ```
 
-`nsh` describes the crate's exports with a small program of the crate and builds the app's hosts with it linked in.
-TSX edits are hot updates; Rust edits rebuild and restart the app. The first build writes the crate's TypeScript declarations into
-`.nsh/types/app-native.d.ts`, doc comments included.
+引擎测试：`cargo test -p lvma-engine`；原生桥测试：在 `ext/lvma-native` 内 `cargo test`。
 
-A function or a member runs the way its Rust signature says: one that is not `async` runs inside the TSX call and
-returns its value (`Format.times(2)`, `counter.count`); an `async fn` returns a Promise and runs as a task with NSH's
-services; a module function taking `cx: &mut ModuleCx` reaches the platform in order with the UI and returns a Promise.
-Register more in `ext/app-native/src/lib.rs` with `registry.register::<…>()` (components), `registry.module::<…>()` and
-`registry.class::<…>()`.
+界面规范见 `design-demos/lvma-ui-spec.md`。较新的应用实现位于 `apps/lvma`。
 
-The `nsh` commands build the app's hosts with the nshm linked in, from the NSH crates its `Cargo.toml` depends on: crates.io's at the version of the
-`nsh` you run (keep the `nsh-*` dependencies at that version when you upgrade `nsh`), or an NSH checkout's by path.
+## 许可
 
-## A title bar of your own
-
-The window keeps the system's title bar. To draw your own in its place (the window's background up to its top edge,
-your controls beside the window's), hide the system's and lay out a `TitleBar` row at the top: it moves the window
-and keeps its content clear of the window controls where it meets them, so a bar over each pane of a split view only
-steps aside on the pane at the window's edge.
-
-```tsx
-import { mount, Text, View } from "nsh";
-import { TitleBar } from "nsh/base";
-import { Window } from "nsh/desktop";
-
-mount(() => (
-  <Window id="main" titleBar={{ style: "hidden" }}>
-    <View class="flex-1">
-      <TitleBar class="h-11 border-b border-border">
-        <Text class="px-3 font-semibold">驴马</Text>
-      </TitleBar>
-    </View>
-  </Window>
-));
-```
-
-Its own padding goes on a view inside it; see [TitleBar](https://nsh.dev/elements/title-bar).
-
-NSH-generated files stay in `.nsh/`: runner sources in `.nsh/rust/` and default packages in `.nsh/out/`.
-Cargo keeps its normal `target/` directory and respects your existing `CARGO_TARGET_DIR`.
-
-We recommend building with [huacnlee/cargo](https://github.com/huacnlee/cargo), the Cargo NSH is developed with: a
-drop-in fork that builds each dependency once for all your projects and Git worktrees and keeps its build directory
-under a size limit on its own, with nothing to configure. It builds under `~/.cargo/targets/` and still puts the
-binaries in `target/`; it replaces `~/.cargo/bin/cargo`, and its README says how to put rustup's back.
-
-```sh
-curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh     # Windows: irm https://huacnlee.github.io/cargo/install.ps1 | iex
-```
+MIT，见仓库根目录 `LICENSE`。
