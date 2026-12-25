@@ -2,7 +2,7 @@
 // NSH 的响应式是 Solid 式的：组件函数只跑一次，信号必须在 JSX 表达式里读才会跟着变，
 // 所以这里一律用 t()/s() 访问器在 JSX 里取当前主题和状态。
 import { Clipboard, Image, List, Scroll, Text, View, keymap, type InputStyle, type KeyEvent } from "nsh";
-import { Input } from "nsh/base";
+import { Input, TitleBar } from "nsh/base";
 import { pick, toggleLang } from "./i18n";
 import type { JSX } from "nsh/jsx-runtime";
 import {
@@ -37,6 +37,7 @@ import {
   paneListRefs,
   quickMoveFiltered,
   reconnect,
+  refreshActivePane,
   refreshDevices,
   rootRef,
   selectRow,
@@ -77,8 +78,8 @@ function ToolButton(props: { label: string; hint?: string; onPress: () => void; 
       hoverStyle={{ backgroundColor: t().elevHover }}
       style={{
         height: 25,
-        paddingLeft: 8,
-        paddingRight: 8,
+        paddingLeft: 6,
+        paddingRight: 6,
         borderRadius: 5,
         flexDirection: "row",
         alignItems: "center",
@@ -134,8 +135,11 @@ function deviceCapsule(): string {
   const st = s();
   const device = st.device;
   if (!device) return st.sessionState === "connecting" ? pick("正在连接…", "Connecting…") : pick("未连接设备", "No device");
+  // 设备把内部序列号写在型号名里（如 "BENGAL-IDP _SN:…"），顶栏只留型号再加 USB 序列号尾段，避免把型号挤断。
+  const fallback = pick("MTP 设备", "MTP device");
+  const model = (device.model ?? fallback).replace(/\s*_SN:.*$/, "").trim() || fallback;
   const serial = device.key.serial ? ` · ${device.key.serial.slice(-8)}` : "";
-  return pick(`${device.model ?? pick("MTP 设备", "MTP device")}${serial}`, `${device.model ?? "MTP device"}${serial}`);
+  return `${model}${serial}`;
 }
 
 function TopBar() {
@@ -150,14 +154,15 @@ function TopBar() {
     { when: "always" },
   );
   return (
-    <View
+    <TitleBar
+      testID="topbar"
       style={{
         height: 40,
         flexDirection: "row",
         alignItems: "center",
-        paddingLeft: 12,
+        paddingLeft: 4,
         paddingRight: 12,
-        gap: 6,
+        gap: 4,
         backgroundColor: t().chrome,
         borderBottomWidth: 1,
         borderBottomColor: t().border,
@@ -239,6 +244,7 @@ function TopBar() {
           <Text style={{ fontSize: 11.5, color: s().layout === "dual" ? t().accent : t().text2 }}>{pick("TC 双栏", "TC Dual")}</Text>
         </View>
       </View>
+      <ToolButton testID="refresh" label={pick("刷新", "Refresh")} onPress={() => void refreshActivePane()} />
       <ToolButton label={pick("快速移动", "Go to…")} hint="⌘K" onPress={() => void openQuickMove()} />
       <ToolButton label={pick("新建文件夹", "New folder")} hint="⌘⇧N" onPress={openNewFolder} />
       <ToolButton label={pick("删除", "Delete")} hint="⌘⌫" onPress={openDelete} danger />
@@ -294,7 +300,7 @@ function TopBar() {
         }}
         placeholder={pick("筛选活动栏 ⌘F", "Filter pane ⌘F")}
         style={{
-          width: 124,
+          width: 108,
           height: 24,
           fontSize: 11.5,
           color: t().text,
@@ -307,7 +313,7 @@ function TopBar() {
         }}
       />
       <ToolButton testID="diagnose" label={pick("诊断", "Diagnose")} hint="⌘D" onPress={() => void openDiagnose()} />
-    </View>
+    </TitleBar>
   );
 }
 

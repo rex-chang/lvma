@@ -309,3 +309,54 @@ test("虚拟设备：启动时读回显示偏好（Storage 种子）", async () 
   expect(app.texts("id:root").join("")).toContain("隐藏项已显示");
   expect(texts).toContain("大小 ▼");
 });
+
+test("顶栏：标题栏融合、刷新当前栏与中英文布局", async () => {
+  const app = await open("./App.tsx", {
+    ...WINDOW,
+    storage: { "lvma.theme": "light", "lvma.lang": "zh" },
+  });
+  await waitUntil(() => app.texts("id:device-capsule").join("").includes("Leaf3"), 5000);
+  await app.waitFor("boox");
+  await settle();
+  const zhTitle = app.texts("id:topbar").join("");
+  const zhRefresh = app.texts("id:refresh").join("");
+  const topbar = app.layout("id:topbar");
+  const refresh = app.layout("id:refresh");
+  const diagnose = app.layout("id:diagnose");
+  console.log("titlebar zh", JSON.stringify({ topbar, refresh, diagnose, zhRefresh }));
+  expect(zhTitle).toContain("驴马");
+  expect(zhRefresh).toBe("刷新");
+  expect(topbar?.width).toBe(1024);
+  expect(topbar?.height).toBe(40);
+  expect(refresh !== null && refresh.width > 0).toBe(true);
+  expect(diagnose !== null && diagnose.x + diagnose.width <= WINDOW.width).toBe(true);
+  await app.screenshot(`${SHOT_DIR}stage13-titlebar-light.png`).catch(() => null);
+
+  // 聚焦设备栏、选中一行，按刷新：仍在原目录、选中保留、不报错
+  await app.press("id:pane-1");
+  await settle();
+  await app.press("id:row-1-0");
+  await settle();
+  expect(app.texts("id:root").join("")).toContain("已选 1 项");
+  await app.press("id:refresh");
+  expect(await waitUntil(() => app.texts("id:pane-1").join("").includes("Download"), 3000)).toBe(true);
+  const afterRefresh = app.texts("id:root").join("");
+  console.log("after refresh", JSON.stringify({ selected: afterRefresh.includes("已选 1 项"), refresh: app.texts("id:refresh").join("") }));
+  expect(afterRefresh).toContain("已选 1 项");
+  expect(afterRefresh).toContain("boox");
+
+  // 英文布局不挤出诊断，刷新文案跟随 i18n
+  await app.press("id:lang-toggle");
+  await settle(400);
+  const enRefresh = app.texts("id:refresh").join("");
+  const enDiagnose = app.layout("id:diagnose");
+  console.log("titlebar en", JSON.stringify({ enRefresh, enDiagnose }));
+  expect(enRefresh).toBe("Refresh");
+  expect(enDiagnose !== null && enDiagnose.x + enDiagnose.width <= WINDOW.width).toBe(true);
+  await app.screenshot(`${SHOT_DIR}stage13-titlebar-en.png`).catch(() => null);
+
+  // 深色标题栏融合
+  await app.press("id:theme-toggle");
+  await settle(400);
+  await app.screenshot(`${SHOT_DIR}stage13-titlebar-dark.png`).catch(() => null);
+});

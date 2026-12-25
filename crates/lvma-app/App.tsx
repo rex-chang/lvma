@@ -18,6 +18,7 @@ mount(() => (
     defaultSize={{ width: WINDOW_WIDTH, height: WINDOW_HEIGHT }}
     minSize={{ width: 880, height: 540 }}
     sizeToContent={false}
+    titleBar={{ style: "hidden", height: 40 }}
   >
     <Root />
   </Window>

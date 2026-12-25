@@ -1115,6 +1115,18 @@ async function reloadAllPanes() {
   await Promise.all(tasks);
 }
 
+/** 顶栏刷新：重新列当前聚焦栏所在目录；设备栏同时在根目录时重建目录 Tab 并刷新容量。 */
+export async function refreshActivePane(): Promise<void> {
+  const index = S().activePane;
+  const pane = S().panes[index];
+  if (pane.stack.length === 0) return;
+  if (pane.kind === "device") await refreshStorages();
+  await loadPane(index);
+  if (pane.kind === "device" && S().panes[index].stack.length === 1) {
+    await refreshDirTabs(index);
+  }
+}
+
 /** 窗口内拖放：Mac→设备上传、设备→Mac 下载、设备→设备（含同栏）移动到目标目录。 */
 export async function dropItems(value: unknown, target: DropTarget) {
   setDropTarget(null);

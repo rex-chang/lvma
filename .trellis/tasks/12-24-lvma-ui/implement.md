@@ -122,3 +122,10 @@ rm -rf "$HOST" "$DATA"
   ```
 - 结果：`RESULT: PASS`、`exit=0`。新建 328 ms；上传 1 MiB 含 `verify` 读回校验 185 ms；列目录 9 ms；下载逐字节一致 37 ms；建 `inside` 并移入（`MoveRoute::SameStorage`）92 ms；重命名 13 ms；清理后根目录 20 项与快照一致、`/lvma-spike` 不存在。日志 `spike/s3-engine-real.log`，S3 报告已补该节。
 - 备注：验证的是 app 共用的引擎路径，不是真机窗口 UI 驱动；`ptpcamerad` 前后 `not running` / `runs = 1`。验收后重启 `/Applications/驴马.app`（服务 `lvma-installed`），`UsbExclusiveOwner = pid …, App`。
+
+## 阶段 11：标题栏融合与顶栏刷新按钮（2026-12-25）
+
+- 原因：浅色模式下系统标题栏由 AppKit 按系统外观绘制，应用内容按主题令牌绘制，两者底色不同，接缝明显；这是原生标题栏与内容分层，不是 Web 渲染的问题。
+- 修复：`Window` 使用 `titleBar={{ style: "hidden", height: 40 }}`，顶栏改由 `nsh/base` 的 `TitleBar` 绘制（同一行放窗口标题、系统红黄绿按钮安全区、应用控件），背景与顶栏同为 `chrome` 令牌，深/浅两套主题都与内容连成一体；保留 `title="驴马"`，拖动标题栏与双击行为由 `TitleBar` 提供。
+- 刷新按钮：顶栏「刷新 / Refresh」（`id:refresh`）调用 `state.ts` 的 `refreshActivePane()`；复用现有 `loadPane` 重新列当前聚焦栏目录，设备栏同时 `refreshStorages()`，设备根目录时再 `refreshDirTabs()`；不改引擎接口、不新增快捷键。
+- 验证：`nsh check`；`nsh test --target macos Virtual.test.tsx` 6/6（新增「顶栏：标题栏融合、刷新当前栏与中英文布局」：顶栏 1024×40、中文/英文文案、诊断按钮右边缘不超出 1024、聚焦设备栏选中一行后刷新仍保留选区与原目录、浅/深色与英文截图 `e2e/stage13-titlebar-{light,dark,en}.png`）；`nsh test App.test.tsx` 布局宽度仍为双栏 496 / 单栏 1024；release 重打包并覆盖 `/Applications/驴马.app`，真实 BOOX 重新连接。
