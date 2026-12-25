@@ -348,19 +348,19 @@ describe("lvma virtual device e2e", () => {
   test(
     "shows transfer dock conflict bar and resolves it via skip",
     async () => {
-      let uploadStarted = false;
+      let transferStarted = false;
       let conflictEmitted = false;
       let resolveCalled = false;
       const app = await open("./App.tsx", {
         ...WINDOW,
         modules: {
           "lvma-native": {
-            "LvmaBridge.uploadPaths": async () => {
-              uploadStarted = true;
+            "LvmaBridge.downloadItems": async () => {
+              transferStarted = true;
               return 7;
             },
             "LvmaBridge.pollEvents": async () => {
-              if (!uploadStarted || conflictEmitted) return [];
+              if (!transferStarted || conflictEmitted) return [];
               conflictEmitted = true;
               return [
                 {
@@ -382,11 +382,15 @@ describe("lvma virtual device e2e", () => {
         { timeout: BOOT_TIMEOUT_MS },
       );
 
-      // Press inside the Mac pane makes it active, then Select All via the app menu.
-      await app.press("id:pane-left");
-      await app.keyboard.press("mod+a");
-      await app.press("label:复制到右栏");
-      await app.waitUntil(() => uploadStarted, { timeout: 5_000 });
+      // 用虚拟设备目录里的文件发起下载，不依赖 CI 上空着的本机 Downloads。
+      await app.press("text:Books >> nth=0");
+      await app.waitUntil(
+        () => app.texts("id:pane-right").some((text) => text.includes("book-000.epub")),
+        { timeout: 5_000 },
+      );
+      await app.press("text:book-000.epub");
+      await app.press("label:复制到左栏");
+      await app.waitUntil(() => transferStarted, { timeout: 5_000 });
       await app.waitUntil(
         () => app.texts().some((text) => text.includes("同名冲突")),
         { timeout: 5_000 },
