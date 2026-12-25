@@ -1,0 +1,12 @@
+{
+  "name": "lvma",
+  "id": "com.lvma.app",
+  "version": "0.1.0",
+  "build": 1,
+  "singleInstance": true,
+  "dependencies": {
+    "lvma-native": {
+      "path": "ext/lvma-native"
+    }
+  }
+}
