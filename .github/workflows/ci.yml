@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # 与 apps/lvma/ext/lvma-native/Cargo.toml 的 nsh-core 版本保持一致
+  NSH_VERSION: v0.11.0
+
+jobs:
+  checks:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install nsh
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            apps/lvma/target
+            apps/lvma/ext/lvma-native/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock', 'apps/lvma/ext/lvma-native/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-
+
+      - name: Engine tests
+        run: cargo test -p lvma-engine
+
+      - name: nsh check
+        working-directory: apps/lvma
+        run: nsh check
+
+      - name: nsh test (headless, virtual device)
+        working-directory: apps/lvma
+        env:
+          LVMA_TEST_VIRTUAL: "1"
+        run: nsh test
+
+  package-macos:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: checks
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install nsh
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            apps/lvma/target
+            apps/lvma/ext/lvma-native/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock', 'apps/lvma/ext/lvma-native/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-
+
+      - name: Package macOS app (ad-hoc signed)
+        working-directory: apps/lvma
+        run: nsh package --target macos --sign -
+
+      - name: Archive app bundle
+        working-directory: apps/lvma
+        run: |
+          SHORT_SHA="$(printf '%s' "$GITHUB_SHA" | cut -c1-7)"
+          ditto -c -k --keepParent .nsh/out/lvma.app "lvma-macos-${SHORT_SHA}.zip"
+          shasum -a 256 "lvma-macos-${SHORT_SHA}.zip" | tee "lvma-macos-${SHORT_SHA}.zip.sha256"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lvma-macos-${{ github.sha }}
+          path: |
+            apps/lvma/lvma-macos-*.zip
+            apps/lvma/lvma-macos-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
