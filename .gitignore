@@ -1,5 +1,6 @@
 /target
 target/
+.nsh/
 .trellis/tasks/*/spike/work/nsh/
 .trellis/tasks/*/spike/work/tools/
 .trellis/tasks/*/spike/work/dl/
