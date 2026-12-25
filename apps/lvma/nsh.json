@@ -8,5 +8,6 @@
     "lvma-native": {
       "path": "ext/lvma-native"
     }
-  }
+  },
+  "icon": "../../design-demos/icons/lvma-icon-1024.png"
 }

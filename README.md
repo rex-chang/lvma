@@ -117,12 +117,12 @@ cd apps/lvma
 nsh check
 LVMA_TEST_VIRTUAL=1 nsh test
 
-# 3. 运行开发版或打包 macOS .app（自动嵌入 assets/lvma.icns，并 ad-hoc 签名）
+# 3. 运行开发版或打包 macOS .app（按 nsh.json 的 icon 自动嵌入图标，并 ad-hoc 签名）
 nsh run --target macos
 nsh package --target macos --sign -
 ```
 
-`nsh package --target macos --sign -` 会自动把 `assets/lvma.icns` 嵌入应用包并做 ad-hoc 签名（未公证），这也是 CI `package-macos` 工件 `lvma-macos-<sha>.zip` 的构建方式；正式公开发行的 Developer ID 签名与 Apple 公证步骤见 [docs/development.md](docs/development.md)。
+`nsh package --target macos --sign -` 会按 `apps/lvma/nsh.json` 的 `"icon"` 把 `design-demos/icons/lvma-icon-1024.png` 转成 `AppIcon.icns` 嵌入应用包并做 ad-hoc 签名（未公证），这也是 CI `package-macos` 工件 `lvma-macos-<sha>.zip` 的构建方式；正式公开发行的 Developer ID 签名与 Apple 公证步骤见 [docs/development.md](docs/development.md)。
 
 ---
 

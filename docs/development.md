@@ -45,14 +45,14 @@ cargo run -p lvma-engine --example real-device-readonly
 
 ```sh
 cd apps/lvma
-# 打包并做 ad-hoc 签名；图标由 nsh package 自动嵌入
+# 打包并做 ad-hoc 签名；图标按 nsh.json 的 "icon" 自动嵌入
 nsh package --target macos --sign -
 
 # 安装到 /Applications
 rm -rf /Applications/lvma.app && cp -R .nsh/out/lvma.app /Applications/lvma.app
 ```
 
-`nsh package --target macos --sign -` 会自动把 `assets/lvma.icns` 嵌入应用包（产物 `Info.plist` 包含 `CFBundleIconFile=lvma.icns`，并带有 `Contents/Resources/lvma.icns`，2026-12-25 实测核验），同时以 `--sign -` 完成 ad-hoc 签名，无需手工复制图标或修改 `Info.plist`。若省略 `--sign -` 生成未签名产物，可在安装前手动执行 `codesign --force --deep --sign - .nsh/out/lvma.app`。这类 ad-hoc 签名产物仅适合本机自用或测试，其他用户下载后仍可能被 Gatekeeper 拦截。
+`nsh package --target macos --sign -` 会按 `apps/lvma/nsh.json` 的 `"icon"` 字段把 `design-demos/icons/lvma-icon-1024.png` 转成应用图标嵌入 `Contents/Resources/AppIcon.icns` 并写入 `Info.plist` 的 `CFBundleIconFile`，同时以 `--sign -` 完成 ad-hoc 签名，无需手工复制图标或修改 `Info.plist`；`apps/lvma/assets/lvma.icns` 仅保留给外部工具需要 `.icns` 时使用。若省略 `--sign -` 生成未签名产物，可在安装前手动执行 `codesign --force --deep --sign - .nsh/out/lvma.app`。这类 ad-hoc 签名产物仅适合本机自用或测试，其他用户下载后仍可能被 Gatekeeper 拦截。
 
 ## CI 产物与正式 Release
 
