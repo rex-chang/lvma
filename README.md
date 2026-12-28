@@ -106,7 +106,7 @@
 
 ## 从源码构建
 
-需要 **macOS 14.0+（Apple Silicon / Intel）**、**Rust 1.90+** 与 **[nsh](https://nsh.dev) v0.11.0**：
+需要 **macOS 14.0+（Apple Silicon / Intel）**、**Rust 1.90+** 与 **[nsh](https://nsh.dev) v0.11.1**：
 
 ```sh
 # 1. 运行纯 Rust 引擎测试（基于虚拟设备，不触碰真实 USB 与系统服务）

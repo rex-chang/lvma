@@ -1,6 +1,6 @@
-# Frontend Component Guidelines (Native Shell `nsh` v0.11.0 · macOS)
+# Frontend Component Guidelines (Native Shell `nsh` v0.11.1 · macOS)
 
-> Concrete rules learned from building and testing `apps/lvma` on macOS AppKit with Native Shell (`nsh` v0.11.0).
+> Concrete rules learned from building and testing `apps/lvma` on macOS AppKit with Native Shell (`nsh` v0.11.1).
 
 ---
 
@@ -21,7 +21,10 @@
 ## 2. Synchronous `mount(App)` & Fullscreen Workaround
 
 1. **Always call `mount(App)` synchronously at module top level.** Never defer `mount(App)` behind an `await` (e.g. `await LvmaBridge.acquireSingleInstance()`), which causes a blank/black first frame in release builds. Run async boot/single-instance checks right after `mount(App)`.
-2. **macOS Fullscreen Space black-screen workaround (`nsh` v0.11.0):** Always set `sizeToContent={false}` on `<Window>`, and intercept `e.mode === "fullScreen"` in `onModeChange` to switch to `mainWindowRef?.setMode("maximized")` until upstream `nsh-platform-macos` fixes Fullscreen Space occlusion redraw.
+2. **macOS Fullscreen Space & Dock reopen black-screen rules (`nsh` v0.11.1+):**
+   - Always set `sizeToContent={false}` on `<Window>`, and intercept `e.mode === "fullScreen"` in `onModeChange` to switch to `mainWindowRef?.setMode("maximized")` until upstream `nsh-platform-macos` fixes Fullscreen Space occlusion redraw.
+   - Use **`nsh` v0.11.1+** (v0.11.0 had regression #7599 / fixed in #7582 & #7709 where clicking the Dock icon while the app's `<Window>` was hidden/minimized/closed surfaced the blank black 1200×800 host window).
+   - Set `closeOnPress={false}` + `onClosePress={() => mainWindowRef?.hide()}` on the main `<Window>`, and call `mainWindowRef?.show(); mainWindowRef?.focus();` inside `Application.on("reopen")` / `Application.on("secondInstance")` so closing the window hides rather than destroys it.
 
 ---
 

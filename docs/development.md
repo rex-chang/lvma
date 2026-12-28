@@ -5,7 +5,7 @@
 ## 架构概览
 
 ```text
-apps/lvma (Native Shell v0.11.0 · TSX 界面)
+apps/lvma (Native Shell v0.11.1 · TSX 界面)
   └── ext/lvma-native (Rust nsh-core 桥接层：单例锁、Mac 本地/外置卷 FS、事件队列)
         └── crates/lvma-engine (纯 Rust MTP 引擎：会话、目录、流式传输、跨卷移动、诊断)
               └── mtp-rs 0.43.1
@@ -19,7 +19,7 @@ apps/lvma (Native Shell v0.11.0 · TSX 界面)
 
 - macOS **14.0 及以上**（Apple Silicon 或 Intel）
 - Rust `1.90+`（edition 2024）
-- [Native Shell (`nsh`)](https://nsh.dev) `v0.11.0`
+- [Native Shell (`nsh`)](https://nsh.dev) `v0.11.1`
 
 ## 运行测试
 

@@ -14,7 +14,7 @@ concurrency:
 
 env:
   # 与 apps/lvma/ext/lvma-native/Cargo.toml 的 nsh-core 版本保持一致
-  NSH_VERSION: v0.11.0
+  NSH_VERSION: v0.11.1
 
 jobs:
   checks:

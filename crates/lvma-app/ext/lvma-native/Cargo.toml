@@ -8,7 +8,7 @@ license = "MIT"
 [workspace]
 
 [dependencies]
-nsh-core = "=0.11.0"
+nsh-core = "=0.11.1"
 lvma-engine = { path = "../../../lvma-engine" }
 mtp-rs = { version = "=0.43.1", features = ["virtual-device"] }
 futures = "0.3"

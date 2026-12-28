@@ -302,6 +302,11 @@ export function App() {
       defaultSize={{ width: WINDOW_WIDTH, height: WINDOW_HEIGHT }}
       minSize={{ width: 880, height: 540 }}
       sizeToContent={false}
+      closeOnPress={false}
+      onClosePress={() => {
+        // macOS 关闭主窗口改为隐藏，点 Dock 图标或再次打开时由 reopen 恢复，避免窗口销毁后无法唤回
+        mainWindowRef?.hide();
+      }}
       onFocusChange={(e) => {
         if (e.focused) {
           rootRef?.focus();
@@ -372,9 +377,11 @@ export function App() {
 }
 
 Application.on("reopen", () => {
+  mainWindowRef?.show();
   mainWindowRef?.focus();
 });
 Application.on("secondInstance", () => {
+  mainWindowRef?.show();
   mainWindowRef?.focus();
 });
 
