@@ -1,4 +1,4 @@
-# 驴马（lvma）界面验证与工件
+# 骡子（lvma）界面验证与工件
 
 环境：macOS 27.0.1（Apple Silicon）；NSH v0.11.0；窗口 1024×640。
 工具链在 `../../12-24-lvma-mtp-app/spike/work/nsh/bin/nsh`（不进仓库，见 `12-24-lvma-ui/prd.md` 与 S4 报告的复现节）。
@@ -33,7 +33,7 @@ N=../../.trellis/tasks/12-24-lvma-mtp-app/spike/work/nsh/bin/nsh
 | `stage5-state-daemon.png` | ptpcamerad 占用：只给「重试连接」，不碰系统进程 |
 | `stage5-state-mode.png` | 设备没在文件传输模式：「我已切换，重新检测」 |
 | `stage5-state-absent.png` | 设备不在了：「重新检测」 |
-| `stage10-release-app.png` | release 打包（`.nsh/out-release/驴马.app`）启动：真实 BOOX 已连接，带 `LVMA_E2E_VIRTUAL=1` 仍忽略调试开关 |
+| `stage10-release-app.png` | release 打包（`.nsh/out-release/骡子.app`）启动：真实 BOOX 已连接，带 `LVMA_E2E_VIRTUAL=1` 仍忽略调试开关 |
 | `drag-hover-folder-row.png` | 窗口内拖拽：悬停在同栏/对栏的文件夹行（行高亮 + 拖拽芯片） |
 | `drag-hover-dir-tab.png` | 悬停在目录 Tab（Tab 高亮 + 拖拽芯片） |
 | `drag-hover-pane.png` | 悬停在另一栏空白处（整栏高亮 + 「松手放到 …」提示条） |
@@ -53,7 +53,7 @@ N=../../.trellis/tasks/12-24-lvma-mtp-app/spike/work/nsh/bin/nsh
 - TCC 拒绝路径：开发宿主从终端启动已能读 `~/Downloads`，未触发弹窗；代码只给出「完全磁盘访问权限」指引，无可用的目录选择器降级。
 - 外部（Finder）拖入的悬停高亮（`onDragEnter/onDragLeave`）未单独验证；`onFileDrop` 上传已验证。
 - 窗口内拖拽：`dragAndHold` 在 macOS 目标不支持，悬停高亮靠无头 `DragHover.test.tsx` + 真实鼠标截图验证；拖放语义（上传/下载/同栏与跨栏移动/目录 Tab/文件夹行/当前目录不做事/Finder 提示）由 macOS 目标 `Virtual.test.tsx` 验证。
-- 原生菜单：`Menu.setApplicationMenu`（`src/menu.ts`）注册 驴马 / 文件 / 编辑 / 显示 / 窗口。用 System Events 实测：菜单栏为 `Apple, 驴马, 文件, 编辑, 显示, 窗口`，点 显示→切换语言 后立刻变为 `Apple, 驴马, File, Edit, View, Window`，再点 Switch language 恢复中文；菜单快捷键（⌘⇧N、⌘K、⌘D、⌘⇧T、⌘.）由系统菜单承担，键盘回退仍在 `src/keys.ts`。
+- 原生菜单：`Menu.setApplicationMenu`（`src/menu.ts`）注册 骡子 / 文件 / 编辑 / 显示 / 窗口。用 System Events 实测：菜单栏为 `Apple, 骡子, 文件, 编辑, 显示, 窗口`，点 显示→切换语言 后立刻变为 `Apple, 骡子, File, Edit, View, Window`，再点 Switch language 恢复中文；菜单快捷键（⌘⇧N、⌘K、⌘D、⌘⇧T、⌘.）由系统菜单承担，键盘回退仍在 `src/keys.ts`。
 - 队列抽屉全部取消与冲突挂起的组合：引擎在 `ask_conflict` 等回答时每 25ms 检查传输取消标志，取消即撤询问并按跳过收尾，再把结果标为 Cancelled；`cancelAllTransfers` 同步清掉界面冲突条。实测 toast「拖入 1 项到 boox：已取消，跳过 1 项」，冲突条消失。
 - 真机写入：自动化写入测试只在虚拟设备；真机写入由用户单独授权后在 `lvma-engine` 示例 `real-device-write` 中完成（1 MiB，仅 `/lvma-spike/`，见 `12-24-lvma-mtp-app/spike/S3-report.md`），未通过真机窗口 UI 驱动。
 - 刷新按钮的验证：macOS 目标 `Virtual.test.tsx` 验证按钮存在、中文「刷新」/英文「Refresh」、聚焦设备栏选中一行后刷新仍保留选区与原目录、按钮右缘不超出 1024；nsh 测试运行环境没有文件系统写入能力，未在测试中从外部改动目录后再刷新比对（实现复用 `loadPane`/`refreshStorages`/`refreshDirTabs` 现有路径）。

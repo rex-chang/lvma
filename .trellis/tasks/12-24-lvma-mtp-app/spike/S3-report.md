@@ -1,6 +1,6 @@
 # S3 报告：真机写入（最小验证）
 
-> 驴马（lvma）spike，2026-12-24。
+> 骡子（lvma）spike，2026-12-24。
 
 ## 结论
 
@@ -42,7 +42,7 @@ error: open device: device is already in use
 Close other applications that may own the USB device, such as Photos, Android File Transfer, Garmin Express, or another file manager.
 ```
 
-这是 `is_exclusive_access()` 对应的情形，也是驴马诊断里要分辨的一种状态：“设备被别的程序占着”和“系统守护进程占着”要给出不同的提示。你退出 OpenMTP 之后，14:03 才运行脚本。
+这是 `is_exclusive_access()` 对应的情形，也是骡子诊断里要分辨的一种状态：“设备被别的程序占着”和“系统守护进程占着”要给出不同的提示。你退出 OpenMTP 之后，14:03 才运行脚本。
 
 ## 步骤（脚本里的顺序）
 
@@ -86,5 +86,5 @@ Close other applications that may own the USB device, such as Photos, Android Fi
 
 - 输出：`RESULT: PASS`、`exit=0`；完整日志在 `spike/s3-engine-real.log`。
 - 运行：`LVMA_DEVICE_SERIAL=<DEVICE_SERIAL> cargo run -p lvma-engine --example real-device-write`（示例必须显式给序列号，`/lvma-spike` 已存在时拒绝运行）。
-- 前后 `ptpcamerad` 都是 `state = not running`、`runs = 1`，没有动守护进程；验收后已重启 `/Applications/驴马.app` 并重新独占 `MTP@0`。
+- 前后 `ptpcamerad` 都是 `state = not running`、`runs = 1`，没有动守护进程；验收后已重启 `/Applications/骡子.app` 并重新独占 `MTP@0`。
 - 范围仍是最小：不做超过 4 GB、不做 1200 个小文件、不做拔线、不做冲突三选一（这些仍只有虚拟设备覆盖）；这一轮也没有通过真机窗口 UI 驱动写入，走的是引擎公开 API。

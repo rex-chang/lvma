@@ -1,4 +1,4 @@
-# 驴马（lvma）：spike 真机 MTP 连通与守护进程处理
+# 骡子（lvma）：spike 真机 MTP 连通与守护进程处理
 
 ## Goal
 

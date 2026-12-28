@@ -62,9 +62,9 @@ export function buildAppMenus(): MenuItem[] {
 
   return [
     {
-      label: "驴马",
+      label: "骡子",
       submenu: [
-        { role: "about", label: "关于 驴马" },
+        { role: "about", label: "关于 骡子" },
         { type: "separator" },
         {
           label: "偏好设置…",
@@ -72,13 +72,13 @@ export function buildAppMenus(): MenuItem[] {
           onSelect: () => settingsOpen.set(true),
         },
         { type: "separator" },
-        { role: "hide", label: "隐藏 驴马" },
+        { role: "hide", label: "隐藏 骡子" },
         { role: "hideOthers", label: "隐藏其他" },
         { role: "showAll", label: "全部显示" },
         { type: "separator" },
         {
           role: "quit",
-          label: "退出 驴马",
+          label: "退出 骡子",
           onSelect: () => Application.quit(),
         },
       ],

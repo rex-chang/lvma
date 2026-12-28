@@ -168,7 +168,7 @@ function TopBar() {
         borderBottomColor: t().border,
       }}
     >
-      <Text style={{ fontSize: 12, fontWeight: 600, color: t().text }}>{pick("驴马", "lvma")}</Text>
+      <Text style={{ fontSize: 12, fontWeight: 600, color: t().text }}>{pick("骡子", "lvma")}</Text>
       <View
         testID="device-capsule"
         onPress={refreshDevices}
@@ -1109,7 +1109,7 @@ function connectPanel(): { title: string; text: string; action: string; onAction
   if (kind === "DaemonHoldsDevice") {
     return {
       title: pick("系统守护进程占着设备", "System daemon holds the device"),
-      text: pick("macOS 的照相机守护进程 ptpcamerad 独占了这台设备的 MTP 接口。先退出「照片」等应用，或结束 ptpcamerad 后再点「重试连接」；驴马不会替你停用或修改系统进程。", "macOS's camera daemon ptpcamerad holds this device's MTP interface. Quit apps like Photos, or end ptpcamerad, then click \"Retry connection\"; lvma never disables or modifies system processes."),
+      text: pick("macOS 的照相机守护进程 ptpcamerad 独占了这台设备的 MTP 接口。先退出「照片」等应用，或结束 ptpcamerad 后再点「重试连接」；骡子不会替你停用或修改系统进程。", "macOS's camera daemon ptpcamerad holds this device's MTP interface. Quit apps like Photos, or end ptpcamerad, then click \"Retry connection\"; lvma never disables or modifies system processes."),
       action: pick("重试连接", "Retry connection"),
       onAction: retry,
       secondary: pick("导出诊断", "Export diagnostics"),
@@ -1162,7 +1162,7 @@ function ContentArea() {
       <If when={s().sessionState !== "disconnected" && s().device === null}>
         <StatePanel
           title={pick("等待 MTP 设备插入", "Waiting for an MTP device")}
-          text={pick("用 USB 线连接手机或阅读器，并在设备下拉通知栏选择「文件传输」。驴马只动你要传的文件，不改系统设置。", "Connect a phone or e-reader over USB and choose \"File transfer\" in its notification. lvma only touches the files you transfer and never changes system settings.")}
+          text={pick("用 USB 线连接手机或阅读器，并在设备下拉通知栏选择「文件传输」。骡子只动你要传的文件，不改系统设置。", "Connect a phone or e-reader over USB and choose \"File transfer\" in its notification. lvma only touches the files you transfer and never changes system settings.")}
           action={pick("重新检测", "Rescan")}
           onAction={refreshDevices}
         />

@@ -298,7 +298,7 @@ export function App() {
         mainWindowRef = w;
       }}
       id="main"
-      title="驴马 (lvma)"
+      title="骡子 (lvma)"
       defaultSize={{ width: WINDOW_WIDTH, height: WINDOW_HEIGHT }}
       minSize={{ width: 880, height: 540 }}
       sizeToContent={false}

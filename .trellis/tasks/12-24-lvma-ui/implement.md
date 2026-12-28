@@ -1,4 +1,4 @@
-# 实施计划：驴马（lvma）Split Graphite 界面
+# 实施计划：骡子（lvma）Split Graphite 界面
 
 ## 前置
 
@@ -83,15 +83,15 @@ rm -rf "$HOST" "$DATA"
 
 - [x] 图标资产（用户提供）：`design-demos/icons/lvma.icns`、`lvma-icon-1024.png`、`lvma.iconset/`（16–512@2x）。来源 `design-demos/icons/icon-dir-*.jpg` 三方向。
 - [x] `crates/lvma-app/nsh.json` 增加 `"icon": "../../design-demos/icons/lvma-icon-1024.png"`；`nsh check` 通过。
-- [x] `nsh package --target macos --out .nsh/out-release` 重建（含拖拽与语言切换代码），产出未签名 `.nsh/out-release/驴马.app`；`Contents/Resources/AppIcon.icns`（1,707,325 B，`CFBundleIconFile=AppIcon`）。
+- [x] `nsh package --target macos --out .nsh/out-release` 重建（含拖拽与语言切换代码），产出未签名 `.nsh/out-release/骡子.app`；`Contents/Resources/AppIcon.icns`（1,707,325 B，`CFBundleIconFile=AppIcon`）。
 - [x] 启动打包后的 `.app`（`Contents/MacOS/App`）并带 `LVMA_E2E_VIRTUAL=1` 运行：release 构建忽略调试变量（未注册虚拟设备），连上真实 BOOX（`UsbExclusiveOwner = pid …, App`），1024×640 界面与最新功能一致；截图 `e2e/stage10-release-app.png`，退出后已恢复受监督 dev 宿主。
-- [x] 安装位置：已用 `ditto` 装到 `/Applications/驴马.app`（23 MB，含 `AppIcon.icns`），`open` 启动验证并登记监督服务 `lvma-installed`。
+- [x] 安装位置：已用 `ditto` 装到 `/Applications/骡子.app`（23 MB，含 `AppIcon.icns`），`open` 启动验证并登记监督服务 `lvma-installed`。
 - [ ] 正式分发前签名（ad hoc `--sign -` 或 Developer ID）待定；当前包未签名。
 
 ## 阶段 9：交互收尾——菜单、持久化、冲突/队列/快捷移动自动化（2026-12-24）
 
 - [x] 原生应用菜单：`src/menu.ts` `installMenu()`（`Menu.setApplicationMenu`），`App.tsx` 用 `effect` 随语言重建。菜单：应用（about/hide/hideOthers/showAll/quit）、文件（新建文件夹 ⌘⇧N、快速移动 ⌘K、诊断 ⌘D、关闭）、编辑（undo/redo/cut/copy/paste/selectAll）、显示（切换深浅色 ⌘⇧T、显示隐藏项 ⌘.、切换语言、单双栏、全屏）、窗口（minimize/zoom/全屏）。
-- [x] 菜单实测（System Events）：菜单栏 `Apple, 驴马, 文件, 编辑, 显示, 窗口`；点 显示→切换语言 后变 `Apple, 驴马, File, Edit, View, Window`；再点 Switch language 恢复中文。
+- [x] 菜单实测（System Events）：菜单栏 `Apple, 骡子, 文件, 编辑, 显示, 窗口`；点 显示→切换语言 后变 `Apple, 骡子, File, Edit, View, Window`；再点 Switch language 恢复中文。
 - [x] 显示偏好持久化：Storage `lvma.showHidden`、`lvma.sort`（`{key,asc}`）；`loadViewPrefs()` 在 `init()` 最先读回（两栏初始排序列），`toggleHidden`/`toggleSort` 写入。
 - [x] 引擎修正：传输卡在冲突询问时也能取消——`Core::ask_conflict` 接收所属传输的 cancel 标志（`ConflictGate::with_cancel`），每 25ms 轮询，发现取消即移除询问、发 `ConflictResolved(Skip)` 并按跳过收尾；`UploadRun/DownloadRun::finish` 先 `should_stop()`，结果标为 `Cancelled`。`lvma-app` 的 `cancelAllTransfers` 与 `applyFinished(Cancelled)` 清掉挂起冲突条。修复「全部取消后传输永远准备中、冲突条不消失」。
 - [x] 新增测试夹具 `e2e-conflict.txt`；`Virtual.test.tsx`（macOS 目标、虚拟设备、独立 `LVMA_E2E_DATA` + `LVMA_E2E_HOST_DIR`）：冲突覆盖（仍只 1 行、无 `(2)`）、冲突跳过（toast「跳过 1 项」）、冲突挂起时展开队列抽屉（`传输队列 · 1 项` / `全部取消`）→ 全部取消（toast「已取消，跳过 1 项」、冲突条消失）、⌘K 快速移动到 `boox / Download`、隐藏项与按大小排序写入 Storage、Storage 种子启动读回。
@@ -110,22 +110,22 @@ rm -rf "$HOST" "$DATA"
   rm -rf "$D" "$H"
   cd ../.. && cargo fmt --check && cargo clippy -p lvma-engine --all-targets && cargo test -p lvma-engine --test e2e   # ✓
   ```
-- release 重打包并覆盖 `/Applications/驴马.app`，启动后 `UsbExclusiveOwner = pid …, App`，真实 BOOX 已连接；菜单可用。
+- release 重打包并覆盖 `/Applications/骡子.app`，启动后 `UsbExclusiveOwner = pid …, App`，真实 BOOX 已连接；菜单可用。
 - 仍未做：外部 Finder 拖入悬停、分发签名、旧阶段复选框与 PRD 验收归档（真机写入在阶段 10 完成）。
 
 ## 阶段 10：真机写入验收（2026-12-24，用户授权）
 
-- 用户授权后暂停 `/Applications/驴马.app`（释放 `MTP@0`），仅通过 `lvma-engine` 公开 API 在 BOOX `boox` 存储根目录新建 `/lvma-spike/` 并写一个 1 MiB 文件；不动守护进程；结束删掉整个 `/lvma-spike/` 并比对根目录快照。
+- 用户授权后暂停 `/Applications/骡子.app`（释放 `MTP@0`），仅通过 `lvma-engine` 公开 API 在 BOOX `boox` 存储根目录新建 `/lvma-spike/` 并写一个 1 MiB 文件；不动守护进程；结束删掉整个 `/lvma-spike/` 并比对根目录快照。
 - 工具：`crates/lvma-engine/examples/real-device-write.rs`（必须显式 `LVMA_DEVICE_SERIAL`；`lvma-spike` 已存在则拒绝；失败也清理；结束时快照比对）。运行：
   ```sh
   LVMA_DEVICE_SERIAL=<DEVICE_SERIAL> cargo run -p lvma-engine --example real-device-write
   ```
 - 结果：`RESULT: PASS`、`exit=0`。新建 328 ms；上传 1 MiB 含 `verify` 读回校验 185 ms；列目录 9 ms；下载逐字节一致 37 ms；建 `inside` 并移入（`MoveRoute::SameStorage`）92 ms；重命名 13 ms；清理后根目录 20 项与快照一致、`/lvma-spike` 不存在。日志 `spike/s3-engine-real.log`，S3 报告已补该节。
-- 备注：验证的是 app 共用的引擎路径，不是真机窗口 UI 驱动；`ptpcamerad` 前后 `not running` / `runs = 1`。验收后重启 `/Applications/驴马.app`（服务 `lvma-installed`），`UsbExclusiveOwner = pid …, App`。
+- 备注：验证的是 app 共用的引擎路径，不是真机窗口 UI 驱动；`ptpcamerad` 前后 `not running` / `runs = 1`。验收后重启 `/Applications/骡子.app`（服务 `lvma-installed`），`UsbExclusiveOwner = pid …, App`。
 
 ## 阶段 11：标题栏融合与顶栏刷新按钮（2026-12-25）
 
 - 原因：浅色模式下系统标题栏由 AppKit 按系统外观绘制，应用内容按主题令牌绘制，两者底色不同，接缝明显；这是原生标题栏与内容分层，不是 Web 渲染的问题。
-- 修复：`Window` 使用 `titleBar={{ style: "hidden", height: 40 }}`，顶栏改由 `nsh/base` 的 `TitleBar` 绘制（同一行放窗口标题、系统红黄绿按钮安全区、应用控件），背景与顶栏同为 `chrome` 令牌，深/浅两套主题都与内容连成一体；保留 `title="驴马"`，拖动标题栏与双击行为由 `TitleBar` 提供。
+- 修复：`Window` 使用 `titleBar={{ style: "hidden", height: 40 }}`，顶栏改由 `nsh/base` 的 `TitleBar` 绘制（同一行放窗口标题、系统红黄绿按钮安全区、应用控件），背景与顶栏同为 `chrome` 令牌，深/浅两套主题都与内容连成一体；保留 `title="骡子"`，拖动标题栏与双击行为由 `TitleBar` 提供。
 - 刷新按钮：顶栏「刷新 / Refresh」（`id:refresh`）调用 `state.ts` 的 `refreshActivePane()`；复用现有 `loadPane` 重新列当前聚焦栏目录，设备栏同时 `refreshStorages()`，设备根目录时再 `refreshDirTabs()`；不改引擎接口、不新增快捷键。
-- 验证：`nsh check`；`nsh test --target macos Virtual.test.tsx` 6/6（新增「顶栏：标题栏融合、刷新当前栏与中英文布局」：顶栏 1024×40、中文/英文文案、诊断按钮右边缘不超出 1024、聚焦设备栏选中一行后刷新仍保留选区与原目录、浅/深色与英文截图 `e2e/stage13-titlebar-{light,dark,en}.png`）；`nsh test App.test.tsx` 布局宽度仍为双栏 496 / 单栏 1024；release 重打包并覆盖 `/Applications/驴马.app`，真实 BOOX 重新连接。
+- 验证：`nsh check`；`nsh test --target macos Virtual.test.tsx` 6/6（新增「顶栏：标题栏融合、刷新当前栏与中英文布局」：顶栏 1024×40、中文/英文文案、诊断按钮右边缘不超出 1024、聚焦设备栏选中一行后刷新仍保留选区与原目录、浅/深色与英文截图 `e2e/stage13-titlebar-{light,dark,en}.png`）；`nsh test App.test.tsx` 布局宽度仍为双栏 496 / 单栏 1024；release 重打包并覆盖 `/Applications/骡子.app`，真实 BOOX 重新连接。

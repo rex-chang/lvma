@@ -9,5 +9,10 @@
       "path": "ext/lvma-native"
     }
   },
+  "localizedNames": {
+    "zh-Hans": "骡子",
+    "zh-Hant": "骡子",
+    "zh-HK": "骡子"
+  },
   "icon": "../../design-demos/icons/lvma-icon-1024.png"
 }

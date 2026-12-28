@@ -1,4 +1,4 @@
-//! 驴马（lvma）的 Native Shell 原生模块：把 `lvma-engine` 的命令和事件导出给 TSX。
+//! 骡子（lvma）的 Native Shell 原生模块：把 `lvma-engine` 的命令和事件导出给 TSX。
 //!
 //! 所有导出返回 JSON 字符串（失败返回错误文本），TS 侧解析后使用；这样引擎的
 //! 对外类型不必在 nshm 里再抄一遍。界面层不直接读写设备或系统进程。
@@ -33,7 +33,7 @@ const SAMPLE_BOOKS: [(&str, &str); 4] = [
 ];
 const SAMPLE_FOLDERS: [&str; 3] = ["金融", "漫画", "杂说"];
 
-/// 驴马引擎的桥。
+/// 骡子引擎的桥。
 #[module]
 pub struct Lvma;
 

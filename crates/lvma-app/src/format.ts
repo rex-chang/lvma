@@ -98,7 +98,7 @@ export function failureText(f: Failure): string {
     case "DeviceAbsent":
       return pick("设备不在了，请检查数据线或重新插入。", "Device not found. Check the cable or plug it in again.");
     case "DaemonHoldsDevice":
-      return pick("系统的照相机守护进程占着设备。先退出「照片」等应用，或结束 ptpcamerad 后重试连接；驴马不会替你停用系统进程。", "The system camera daemon holds the device. Quit apps like Photos, or end ptpcamerad, then retry; lvma never disables system processes.");
+      return pick("系统的照相机守护进程占着设备。先退出「照片」等应用，或结束 ptpcamerad 后重试连接；骡子不会替你停用系统进程。", "The system camera daemon holds the device. Quit apps like Photos, or end ptpcamerad, then retry; lvma never disables system processes.");
     case "NotFileTransferMode":
       return pick("设备连着，但没在提供文件传输。请在设备下拉通知栏点 USB 选项，选择「文件传输」。", "The device is connected but not offering file transfer. Open the USB notification and choose \"File transfer\".");
     case "StorageFull":

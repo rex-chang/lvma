@@ -8,7 +8,7 @@ import { openDiagnose, openNewFolder, openQuickMove, toggleHidden, toggleLayout 
 export function installMenu(): void {
   Menu.setApplicationMenu([
     {
-      label: "驴马",
+      label: "骡子",
       submenu: [
         { role: "about" },
         { type: "separator" },

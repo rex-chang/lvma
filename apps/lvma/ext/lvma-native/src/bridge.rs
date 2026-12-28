@@ -163,7 +163,7 @@ pub struct EventView {
     pub payload_json: Option<String>,
 }
 
-/// 驴马（lvma）原生桥接模块，封装 `lvma-engine` 与 Mac 本地文件系统能力。
+/// 骡子（lvma）原生桥接模块，封装 `lvma-engine` 与 Mac 本地文件系统能力。
 #[module]
 pub struct LvmaBridge;
 

@@ -16,7 +16,7 @@ function isVirtual(app: { texts(selector?: string | null): string[] }): boolean 
 
 test("Split Graphite 浏览界面挂载", async () => {
   const app = await open("./App.tsx", WINDOW);
-  await app.waitFor("驴马");
+  await app.waitFor("骡子");
   await settle(900);
   const texts = app.texts().join("\n");
   expect(texts).toContain("单栏");
@@ -37,7 +37,7 @@ test("Split Graphite 浏览界面挂载", async () => {
 
 test("布局切换、主题切换、筛选", async () => {
   const app = await open("./App.tsx", WINDOW);
-  await app.waitFor("驴马");
+  await app.waitFor("骡子");
   await settle(900);
   if (!app.texts().join("\n").includes("boox")) {
     console.log("布局/主题测试跳过：没有连接设备");
@@ -74,7 +74,7 @@ test("布局切换、主题切换、筛选", async () => {
 
 test("真实设备：键盘选择、进入、返回", async () => {
   const app = await open("./App.tsx", WINDOW);
-  await app.waitFor("驴马");
+  await app.waitFor("骡子");
   await settle(900);
   if (!app.texts().join("\n").includes("boox")) {
     console.log("键盘测试跳过：没有连接设备");

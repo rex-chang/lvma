@@ -1,4 +1,4 @@
-# 驴马（lvma）Split Graphite 桌面界面实现计划
+# 骡子（lvma）Split Graphite 桌面界面实现计划
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -19,7 +19,7 @@
   - 不使用 macOS 目标不支持的 `pointerEvents` 与 `numberOfLines` prop；长文件名截断由 TS 工具函数或固定宽度容器处理。
   - 所有文件系统读写（含 Mac 本地栏目录、临时预览下载、诊断 JSON 导出）全部放在 Rust `lvma-native` 侧，界面层不直接调用 `fs`。
 - **测试隔离（PRD N2）**：自动化端到端测试仅使用虚拟设备（`LVMA_TEST_VIRTUAL=1`）与临时目录，绝不禁用/杀死本机 `ptpcamerad`，绝不写入用户 `~/` 真实文件。
-- **命名约束（PRD C3）**：代码、目录、crate 与应用标识统一使用 `lvma`；中文界面名统一为「驴马」。
+- **命名约束（PRD C3）**：代码、目录、crate 与应用标识统一使用 `lvma`；中文界面名统一为「骡子」。
 - **视觉规范源**：严格对齐 `design-demos/lvma-ui-spec.md`、`design-demos/lvma-split-graphite-hifi.html`（v4）及 `design-demos/icons/lvma.icns`。
 
 ---
@@ -51,7 +51,7 @@ apps/lvma/
 │   │   ├── BatchRenameModal.tsx          # ⌘⇧R 批量重命名（三模式 + 实时对照预览 + 冲突拦截）
 │   │   ├── ContextMenu.tsx               # 原生风格右键上下文菜单与「更多 ⋯」下拉菜单
 │   │   └── DiagnosticsModal.tsx          # ⌘D 诊断快照抽屉（复制/导出 JSON）
-│   └── menus.ts                          # macOS 系统菜单栏定义（驴马/文件/编辑/显示/传输/设备）
+│   └── menus.ts                          # macOS 系统菜单栏定义（骡子/文件/编辑/显示/传输/设备）
 └── ext/lvma-native/
     ├── Cargo.toml                        # 依赖 lvma-engine（path = "../../../../crates/lvma-engine"）与 nsh-core 0.11.0
     └── src/
@@ -287,7 +287,7 @@ git commit -m "feat(ui): implement icon toolbar, dual-tier tabs, list/grid views
 
 - [ ] **Step 3: 实现 `ContextMenu.tsx` 与 `menus.ts` 并接入 `App.tsx`**
 
-- `menus.ts` 注册原生 macOS 顶栏菜单（`驴马` / `文件` / `编辑` / `显示` / `传输` / `设备`），与 `lvma-ui-spec.md` 第 7 节完全一致。
+- `menus.ts` 注册原生 macOS 顶栏菜单（`骡子` / `文件` / `编辑` / `显示` / `传输` / `设备`），与 `lvma-ui-spec.md` 第 7 节完全一致。
 - `ContextMenu.tsx` 实现右键菜单（区分 Mac 本地侧与设备侧、文件项与空白处）以及顶栏 `更多 ⋯` 下拉菜单。
 
 - [ ] **Step 4: 验证构建通过**

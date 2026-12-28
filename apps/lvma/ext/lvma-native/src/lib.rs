@@ -1,4 +1,4 @@
-//! `lvma-native`：驴马（lvma）Native Shell 原生桥接模块。
+//! `lvma-native`：骡子（lvma）Native Shell 原生桥接模块。
 //!
 //! 持有全局单例 [`lvma_engine::Engine`] 与有界事件队列，供前端 TSX 通过 `LvmaBridge` 调用。
 

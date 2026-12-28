@@ -1,4 +1,4 @@
-# 执行计划：驴马（lvma）引擎 lvma-engine
+# 执行计划：骡子（lvma）引擎 lvma-engine
 
 > 需求在 `prd.md`（E1–E20、AE1–AE15），方案在 `design.md`。
 

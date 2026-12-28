@@ -1,4 +1,4 @@
-# 驴马（lvma）旧应用 · `crates/lvma-app`
+# 骡子（lvma）旧应用 · `crates/lvma-app`
 
 基于 [nsh](https://nsh.dev) 的 macOS 应用：TSX 界面 + `ext/lvma-native` 原生桥（Rust nshm，依赖 `crates/lvma-engine`）。
 
@@ -18,7 +18,7 @@ nsh.lock             原生模块锁文件
 
 ## 与当前应用 `apps/lvma` 的差异
 
-- **Bundle ID / 名称 / 版本故意不统一**：本目录 `nsh.json` 的 id 为 `dev.lvma.app`、name 为「驴马」、version 为 `1.0.0`，与 `apps/lvma` 的 `com.lvma.app` / `lvma` / `0.1.0` 保持区分，避免两个旧/新应用互相覆盖安装或共享单实例锁；保留原值不做强行对齐。
+- **Bundle ID / 名称 / 版本故意不统一**：本目录 `nsh.json` 的 id 为 `dev.lvma.app`、name 为「骡子」、version 为 `1.0.0`，与 `apps/lvma` 的 `com.lvma.app` / `lvma` / `0.1.0` 保持区分，避免两个旧/新应用互相覆盖安装或共享单实例锁；保留原值不做强行对齐。
 - **旧实现的已知限制**：`host_list` / `save_text` 的原生文件访问在 `nsh_core::blocking` 后台线程执行，避免在异步任务里阻塞引擎线程；事件流通过单个后台 pump + 事件队列分发（`next_event` 每次取一条事件），不再重复订阅引擎事件通道。真机与完整 UI 验证只针对当前 `apps/lvma`。
 
 ## 开发

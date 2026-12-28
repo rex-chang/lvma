@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>驴马 lvma · Split Graphite 高保真 v3（图标工具栏 · 菜单栏 · 右键 · 列表/图标视图）</title>
+<title>骡子 lvma · Split Graphite 高保真 v3（图标工具栏 · 菜单栏 · 右键 · 列表/图标视图）</title>
 <style>
   :root {
     --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
@@ -704,7 +704,7 @@
 
 <div class="stage-bar">
   <div class="stage-left">
-    <strong>驴马 lvma · Split Graphite 高保真 v3</strong>
+    <strong>骡子 lvma · Split Graphite 高保真 v3</strong>
     <span>图标工具栏 · macOS 菜单栏 · 右键上下文菜单 · 列表/图标视图 · 空格预览</span>
   </div>
   <div class="stage-right">
@@ -733,7 +733,7 @@
 
 <!-- macOS System Menu Bar (Interactive!) -->
 <nav class="mac-menubar" id="mac-menubar">
-  <button class="mb-item app-name" data-menu="app">驴马</button>
+  <button class="mb-item app-name" data-menu="app">骡子</button>
   <button class="mb-item" data-menu="file">文件</button>
   <button class="mb-item" data-menu="edit">编辑</button>
   <button class="mb-item" data-menu="view">显示</button>
@@ -1227,11 +1227,11 @@ window.addEventListener("click", (e) => {
 /* macOS Menu Bar Definitions */
 const MENUS = {
   app: () => [
-    { label: "关于 驴马（lvma）", action: () => showToast("驴马 lvma v0.1 · Split Graphite") },
+    { label: "关于 骡子（lvma）", action: () => showToast("骡子 lvma v0.1 · Split Graphite") },
     "---",
     { label: "偏好设置…", kbd: "⌘,", action: () => showToast("偏好设置：外观 / 默认冲突策略 / 校验开关") },
     "---",
-    { label: "退出 驴马", kbd: "⌘Q", action: () => showToast("退出时将自动恢复 ptpcamerad 系统状态") }
+    { label: "退出 骡子", kbd: "⌘Q", action: () => showToast("退出时将自动恢复 ptpcamerad 系统状态") }
   ],
   file: () => [
     { label: "打开", kbd: "⌘O", action: () => openQuickLook(selectedItem()) },

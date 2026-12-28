@@ -26,7 +26,7 @@ function getStateCopy(state: Exclude<ConnectionState, "ready">, holder: string |
         badgeColor: "warn",
         title: "ptpcamerad 正在占用设备",
         description:
-          "macOS 自带的 ptpcamerad 守护进程正在持有 MTP 接口。出于系统安全考虑，驴马不会自动停用系统进程；请先退出相关相机/图片采集任务后重试连接。",
+          "macOS 自带的 ptpcamerad 守护进程正在持有 MTP 接口。出于系统安全考虑，骡子不会自动停用系统进程；请先退出相关相机/图片采集任务后重试连接。",
         primaryLabel: "重试连接",
       };
     case "occupied":

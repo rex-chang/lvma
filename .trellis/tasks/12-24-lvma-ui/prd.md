@@ -1,4 +1,4 @@
-# 驴马（lvma）：Split Graphite 界面实现（Native Shell）
+# 骡子（lvma）：Split Graphite 界面实现（Native Shell）
 
 ## Goal
 
@@ -47,6 +47,6 @@
 ## Constraints
 
 - C1 界面按 Split Graphite 稿与规范实现；不照搬 OpenMTP / SwiftMTP。
-- C2 项目名统一“驴马 / lvma”；crate 用 `lvma-app`。
+- C2 项目名统一“骡子 / lvma”；crate 用 `lvma-app`。
 - C3 自动化不碰真实设备与用户文件；真机验收单独授权。
 - C4 NSH 限制绕开：不用 `pointerEvents`/`numberOfLines`；不依赖拖出应用；JS 不做文件读写。

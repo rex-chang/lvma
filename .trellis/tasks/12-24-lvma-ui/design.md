@@ -1,4 +1,4 @@
-# 设计：驴马（lvma）Split Graphite 界面（Native Shell）
+# 设计：骡子（lvma）Split Graphite 界面（Native Shell）
 
 ## 1. 结构
 

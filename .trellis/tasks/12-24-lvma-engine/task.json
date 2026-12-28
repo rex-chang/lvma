@@ -1,7 +1,7 @@
 {
   "id": "lvma-engine",
   "name": "lvma-engine",
-  "title": "驴马（lvma）：引擎 lvma-engine",
+  "title": "骡子（lvma）：引擎 lvma-engine",
   "description": "独立 Rust crate：设备与会话、列目录、传输队列、设备端文件操作、诊断；虚拟设备端到端测试；不依赖任何界面框架",
   "status": "in_progress",
   "dev_type": null,

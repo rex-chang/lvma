@@ -324,7 +324,7 @@ test("顶栏：标题栏融合、刷新当前栏与中英文布局", async () =>
   const refresh = app.layout("id:refresh");
   const diagnose = app.layout("id:diagnose");
   console.log("titlebar zh", JSON.stringify({ topbar, refresh, diagnose, zhRefresh }));
-  expect(zhTitle).toContain("驴马");
+  expect(zhTitle).toContain("骡子");
   expect(zhRefresh).toBe("刷新");
   expect(topbar?.width).toBe(1024);
   expect(topbar?.height).toBe(40);

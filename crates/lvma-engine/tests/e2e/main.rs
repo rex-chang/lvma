@@ -1,4 +1,4 @@
-//! 驴马（lvma）引擎的端到端测试：只通过公开的命令和事件使用引擎，设备用虚拟设备。
+//! 骡子（lvma）引擎的端到端测试：只通过公开的命令和事件使用引擎，设备用虚拟设备。
 //!
 //! 运行：`cargo test -p lvma-engine --test e2e -- --nocapture`
 //! 工件在 `target/e2e/<run-id>/`：`report.md`、`report.json`，夹具在 `data/`。

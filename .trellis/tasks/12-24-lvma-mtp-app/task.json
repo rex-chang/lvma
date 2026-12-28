@@ -1,8 +1,8 @@
 {
   "id": "lvma-mtp-app",
   "name": "lvma-mtp-app",
-  "title": "驴马（lvma）：macOS MTP 文件传输应用（原创界面）",
-  "description": "驴马（lvma）：类 OpenMTP 的 macOS MTP 传输工具，紧凑原创界面、内置 ptpcamerad 恢复、存储直览、完整文件操作",
+  "title": "骡子（lvma）：macOS MTP 文件传输应用（原创界面）",
+  "description": "骡子（lvma）：类 OpenMTP 的 macOS MTP 传输工具，紧凑原创界面、内置 ptpcamerad 恢复、存储直览、完整文件操作",
   "status": "in_progress",
   "dev_type": null,
   "scope": null,

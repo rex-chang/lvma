@@ -1,12 +1,12 @@
-# 驴马（lvma）：引擎 lvma-engine
+# 骡子（lvma）：引擎 lvma-engine
 
-> 项目名统一为“驴马 / lvma”：文档中首次出现写“驴马（lvma）”，其后用“驴马”；crate、任务 slug、目录等代码标识用 `lvma`。
+> 项目名统一为“骡子 / lvma”：文档中首次出现写“骡子（lvma）”，其后用“骡子”；crate、任务 slug、目录等代码标识用 `lvma`。
 
 ## Goal
 
 做出 `lvma-engine`：一个不依赖任何界面框架的 Rust crate。界面只通过它提供的命令和事件使用 MTP 设备：发现设备、连接、看存储、列目录、传文件、在设备上整理文件、出诊断。
 
-它是驴马的核心。界面框架已经定为 Native Shell（父任务 `design.md` 第 5 节），引擎做对之后界面可以单独做、单独换。
+它是骡子的核心。界面框架已经定为 Native Shell（父任务 `design.md` 第 5 节），引擎做对之后界面可以单独做、单独换。
 
 ## Background（已确认事实）
 

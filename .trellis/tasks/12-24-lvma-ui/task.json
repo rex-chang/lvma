@@ -1,7 +1,7 @@
 {
   "id": "lvma-ui",
   "name": "lvma-ui",
-  "title": "驴马（lvma）：原创界面设计与 Native Shell 界面",
+  "title": "骡子（lvma）：原创界面设计与 Native Shell 界面",
   "description": "原创界面：三个低保真方向选一 → 高保真 → Native Shell 实现，接 lvma-engine",
   "status": "planning",
   "dev_type": null,

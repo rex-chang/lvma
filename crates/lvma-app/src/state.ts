@@ -319,7 +319,7 @@ async function loadPane(index: 0 | 1) {
     let text = failure ? failureText(failure) : errorText(e);
     if (pane.kind === "host" && /Operation not permitted|Permission denied|errno 1\b/i.test(text)) {
       const path = currentPath(pane);
-      text = pick(`没有权限读取「${baseName(path) || path}」。在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里允许驴马后重试，或切到别的本机目录。`, `Cannot read "${baseName(path) || path}" (permission denied). Allow lvma in System Settings › Privacy & Security › Full Disk Access, or pick another folder.`);
+      text = pick(`没有权限读取「${baseName(path) || path}」。在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里允许骡子后重试，或切到别的本机目录。`, `Cannot read "${baseName(path) || path}" (permission denied). Allow lvma in System Settings › Privacy & Security › Full Disk Access, or pick another folder.`);
     }
     patchPane(index, { items: [], loading: false, error: text });
   }
