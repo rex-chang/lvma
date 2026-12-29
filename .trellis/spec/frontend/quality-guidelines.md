@@ -1,6 +1,6 @@
 # Frontend Quality, Packaging & Release Guidelines
 
-> UX baselines, macOS packaging discipline, and open-source release hygiene for `lvma`.
+> UX baselines, macOS packaging discipline, and open-source release hygiene for `mule`.
 
 ---
 
@@ -19,14 +19,14 @@ Before considering any file-manager UI iteration complete, verify all 7 core des
 
 ## 2. Atomic macOS Packaging & Icon Embedding
 
-`nsh package --target macos` does not automatically copy `assets/lvma.icns` into `Contents/Resources/` or write `CFBundleIconFile` into `Info.plist`. Always run packaging, icon embedding, and signing as one atomic chain:
+`nsh package --target macos` does not automatically copy `assets/mule.icns` into `Contents/Resources/` or write `CFBundleIconFile` into `Info.plist`. Always run packaging, icon embedding, and signing as one atomic chain:
 
 ```sh
-cd apps/lvma
+cd apps/mule
 nsh package --target macos
-cp assets/lvma.icns .nsh/out/lvma.app/Contents/Resources/lvma.icns
-/usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string lvma.icns" .nsh/out/lvma.app/Contents/Info.plist
-codesign --force --deep --sign - .nsh/out/lvma.app
+cp assets/mule.icns .nsh/out/Mule.app/Contents/Resources/mule.icns
+/usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string mule.icns" .nsh/out/Mule.app/Contents/Info.plist
+codesign --force --deep --sign - .nsh/out/Mule.app
 ```
 
 For public notarized builds, use `Developer ID Application`, `--options runtime --timestamp`, and `entitlements.plist` with `com.apple.security.cs.allow-jit = true` (required for QuickJS JIT).

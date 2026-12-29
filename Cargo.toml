@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/lvma-engine"]
+members = ["crates/mule-engine"]
 
 [workspace.lints.clippy]
 unwrap_used = "deny"

@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # 与 apps/lvma/ext/lvma-native/Cargo.toml 的 nsh-core 版本保持一致
+  # 与 apps/mule/ext/mule-native/Cargo.toml 的 nsh-core 版本保持一致
   NSH_VERSION: v0.11.1
 
 jobs:
@@ -49,24 +49,24 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-            apps/lvma/target
-            apps/lvma/ext/lvma-native/target
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ github.job }}-${{ hashFiles('Cargo.lock', 'apps/lvma/ext/lvma-native/Cargo.lock') }}
+            apps/mule/target
+            apps/mule/ext/mule-native/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ github.job }}-${{ hashFiles('Cargo.lock', 'apps/mule/ext/mule-native/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-cargo-checks-
             ${{ runner.os }}-${{ runner.arch }}-cargo-
 
       - name: Engine tests
-        run: cargo test -p lvma-engine
+        run: cargo test -p mule-engine
 
       - name: nsh check
-        working-directory: apps/lvma
+        working-directory: apps/mule
         run: nsh check
 
       - name: nsh test (headless, virtual device)
-        working-directory: apps/lvma
+        working-directory: apps/mule
         env:
-          LVMA_TEST_VIRTUAL: "1"
+          MULE_TEST_VIRTUAL: "1"
         run: nsh test
 
   package-macos:
@@ -103,30 +103,30 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-            apps/lvma/target
-            apps/lvma/ext/lvma-native/target
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ github.job }}-${{ hashFiles('Cargo.lock', 'apps/lvma/ext/lvma-native/Cargo.lock') }}
+            apps/mule/target
+            apps/mule/ext/mule-native/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ github.job }}-${{ hashFiles('Cargo.lock', 'apps/mule/ext/mule-native/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-cargo-checks-
             ${{ runner.os }}-${{ runner.arch }}-cargo-
 
       - name: Package macOS app (ad-hoc signed)
-        working-directory: apps/lvma
+        working-directory: apps/mule
         run: nsh package --target macos --sign -
 
       - name: Archive app bundle
-        working-directory: apps/lvma
+        working-directory: apps/mule
         run: |
           SHORT_SHA="$(printf '%s' "$GITHUB_SHA" | cut -c1-7)"
-          ditto -c -k --keepParent .nsh/out/lvma.app "lvma-macos-${SHORT_SHA}.zip"
-          shasum -a 256 "lvma-macos-${SHORT_SHA}.zip" | tee "lvma-macos-${SHORT_SHA}.zip.sha256"
+          ditto -c -k --keepParent .nsh/out/Mule.app "mule-macos-${SHORT_SHA}.zip"
+          shasum -a 256 "mule-macos-${SHORT_SHA}.zip" | tee "mule-macos-${SHORT_SHA}.zip.sha256"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: lvma-macos-${{ github.sha }}
+          name: mule-macos-${{ github.sha }}
           path: |
-            apps/lvma/lvma-macos-*.zip
-            apps/lvma/lvma-macos-*.zip.sha256
+            apps/mule/mule-macos-*.zip
+            apps/mule/mule-macos-*.zip.sha256
           if-no-files-found: error
           retention-days: 14

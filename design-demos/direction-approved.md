@@ -11,5 +11,5 @@
   - **视觉气质**：原生 macOS 深石墨低眩光（默认 Dark Graphite，同时提供 Light Graphite 浅色与强调色变量以适配系统外观）。
   - **交互重心**：右选左拖一步完成同卷/跨卷移动；`⌘K` 快速移动面板与全套快捷键；Finder 拖入全区高亮落点；同名冲突与连接异常均就地闭环、不打断节奏。
 - 高保真产物：
-  - `design-demos/lvma-split-graphite-hifi.html`
-  - `design-demos/lvma-ui-spec.md`
+  - `design-demos/mule-split-graphite-hifi.html`
+  - `design-demos/mule-ui-spec.md`

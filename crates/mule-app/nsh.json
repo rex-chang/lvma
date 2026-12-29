@@ -1,0 +1,12 @@
+{
+  "name": "骡子",
+  "id": "dev.mule.app",
+  "version": "1.0.0",
+  "build": 1,
+  "dependencies": {
+    "mule-native": {
+      "path": "ext/mule-native"
+    }
+  },
+  "icon": "../../design-demos/icons/mule-icon-1024.png"
+}

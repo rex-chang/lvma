@@ -1,0 +1,18 @@
+{
+  "name": "Mule",
+  "id": "com.mule.app",
+  "version": "0.1.0",
+  "build": 1,
+  "singleInstance": true,
+  "dependencies": {
+    "mule-native": {
+      "path": "ext/mule-native"
+    }
+  },
+  "localizedNames": {
+    "zh-Hans": "驴马",
+    "zh-Hant": "驴马",
+    "zh-HK": "驴马"
+  },
+  "icon": "../../design-demos/icons/mule-icon-1024.png"
+}

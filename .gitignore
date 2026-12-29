@@ -1,5 +1,6 @@
 /target
 target/
+/dist
 .nsh/
 .DS_Store
 .trellis/**/e2e/*.png
@@ -9,4 +10,4 @@ target/
 .trellis/tasks/*/spike/work/nsh-probe/
 .trellis/tasks/*/spike/s1-out/
 .trellis/tasks/*/spike/s3-out/
-crates/lvma-app/e2e-out/
+crates/mule-app/e2e-out/

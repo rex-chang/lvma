@@ -1,17 +1,17 @@
-# Backend & Native Bridge Quality Guidelines (`lvma-engine` / `lvma-native`)
+# Backend & Native Bridge Quality Guidelines (`mule-engine` / `mule-native`)
 
-> Battle-tested engineering rules derived from real macOS MTP device and Native Shell (`nsh-core`) issues in `lvma`.
+> Battle-tested engineering rules derived from real macOS MTP device and Native Shell (`nsh-core`) issues in `mule`.
 
 ---
 
 ## 1. Cross-Boundary 64-bit Identifiers (Rust ↔ JS)
 
-**Rule:** Every `u64` / `i64` identifier crossing the `lvma-native` (`nsh-core`) ↔ JavaScript boundary **MUST** be serialized as a decimal `String`, never a JS `number`.
+**Rule:** Every `u64` / `i64` identifier crossing the `mule-native` (`nsh-core`) ↔ JavaScript boundary **MUST** be serialized as a decimal `String`, never a JS `number`.
 
 **Why:** JavaScript `number` is IEEE-754 `f64` with only 53 bits of integer precision (`Number.MAX_SAFE_INTEGER = 9_007_199_254_740_991`). Real macOS USB `location_id` values (e.g. ONYX BOOX `13429430597423080090`) exceed $2^{53} - 1$ and silently lose lower bits when round-tripped through JS, causing `connect()` to fail with `DeviceAbsent`.
 
 ```rust
-// GOOD: apps/lvma/ext/lvma-native/src/bridge.rs
+// GOOD: apps/mule/ext/mule-native/src/bridge.rs
 #[derive(Debug, Clone, PartialEq, Eq, JsObject)]
 pub struct DeviceView {
     pub location_id: String, // decimal u64 string
@@ -27,9 +27,9 @@ pub struct DeviceView {
 
 ## 2. Single-Instance Enforcement for Exclusive Hardware
 
-**Rule:** Any desktop app claiming exclusive USB/MTP interfaces **MUST** enforce an OS-level single-instance lock in native Rust (`std::fs::File::try_lock()`), activating the primary instance (`open -b com.lvma.app`) and exiting cleanly if lock acquisition fails.
+**Rule:** Any desktop app claiming exclusive USB/MTP interfaces **MUST** enforce an OS-level single-instance lock in native Rust (`std::fs::File::try_lock()`), activating the primary instance (`open -b com.mule.app`) and exiting cleanly if lock acquisition fails.
 
-- **Test bypass:** Skip locking when `LVMA_TEST_VIRTUAL=1` so automated tests never block each other.
+- **Test bypass:** Skip locking when `MULE_TEST_VIRTUAL=1` so automated tests never block each other.
 - **Keep lock handle alive:** Store the locked `File` in a process-lifetime `OnceLock<Mutex<Option<File>>>` so the OS automatically releases the lock on exit or crash.
 
 ---
@@ -41,7 +41,7 @@ pub struct DeviceView {
 **Common Mistake:** Hardcoding `location_id: 0` when constructing `DeviceKey`. `register_virtual_device(&config)` dynamically assigns `info.location_id` — always consume its returned `MtpDeviceInfo`:
 
 ```rust
-// GOOD: apps/lvma/ext/lvma-native/src/virtual_fixture.rs
+// GOOD: apps/mule/ext/mule-native/src/virtual_fixture.rs
 let info = mtp_rs::virtual_device::register_virtual_device(&fixture_config(&base));
 let device = DeviceInfo::new(
     DeviceKey {
@@ -65,7 +65,7 @@ let device = DeviceInfo::new(
 
 ## 5. Workspace Rust Lint Discipline
 
-All crates (`crates/lvma-engine`, `apps/lvma/ext/lvma-native`) enforce:
+All crates (`crates/mule-engine`, `apps/mule/ext/mule-native`) enforce:
 - `unwrap_used = "deny"`, `expect_used = "deny"`, `panic = "deny"`
 - `todo = "deny"`, `unimplemented = "deny"`, `dbg_macro = "deny"`
 - `print_stdout = "deny"`, `print_stderr = "deny"`
