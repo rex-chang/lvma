@@ -1,11 +1,15 @@
 <p align="center">
-  <img src="docs/images/icon.png" width="96" height="96" alt="驴马 Mule 图标" />
+  <img src="docs/images/icon.png" width="96" height="96" alt="Mule icon" />
 </p>
 
-<h1 align="center">驴马（Mule）</h1>
+<h1 align="center">Mule (驴马)</h1>
 
 <p align="center">
-  专注 macOS 的原生 MTP 文件管理器 · 专做文件搬运
+  A native macOS MTP file manager — built purely for fast, reliable file hauling
+</p>
+
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 <p align="center">
@@ -15,123 +19,124 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/screenshot-dual-dark.png" width="880" alt="驴马 Mule TC 左右双栏深色主界面" />
+  <img src="docs/images/screenshot-dual-dark.png" width="880" alt="Mule dual-pane dark workspace" />
 </p>
 
 ---
 
-## 为什么做驴马（Mule）？
+## Why Mule?
 
-在 macOS 上通过 USB（MTP）给 **BOOX 电纸书** 或 **Android 手机** 导书、传大文件一直很别扭：有的工具界面臃肿必须全屏、有的不支持设备内把文件移进文件夹、遇到 `ptpcamerad` 或其他程序抢占接口还要自己排查。
+Moving ebooks, comics, and large files over USB (MTP) between macOS and **BOOX e-readers** or **Android devices** has always been rough: bloated windows that demand fullscreen, missing in-device move/rename operations, and silent failures when `ptpcamerad` or another app holds the USB interface.
 
-**驴马（Mule）** 是一套引擎与界面彻底分离的 macOS 原生 MTP 文件传输工具：
+**Mule (驴马)** is a native macOS MTP file manager with a clean separation between its pure-Rust engine and native AppKit UI:
 
-- **紧凑克制，非全屏即好用**：默认 `1024 × 640` 窗口，无多余侧栏浪费，超长中文书名一目了然。
-- **单栏 / TC 左右双栏一键切换（`⌘\`）**：支持 **Mac 本地**、**外置硬盘/读卡器（`/Volumes/*`）** 与 **MTP 设备多存储** 任意组合对照，像 Total Commander 一样 `Tab` 切栏、`F5` 复制、`F6` 移动。
-- **多存储直览 + 独立地址栏**：设备全部存储（内置存储、TF 卡等）直接显示可用容量与进度条；本地地址栏支持点击或 `⌘L` 直接输入任意路径（如 `/Volumes/MySSD`）跳转。
-- **拖拽整理闭环**：支持把文件直接拖进当前目录子文件夹、拖到顶部存储/快捷目录小 Tab、左右双栏互拖，以及从 Finder 拖入文件/文件夹直接流式上传。
-- **>4 GB 大文件双向传输与就地冲突处理**：流式读写支持单文件超过 4 GB、随时取消无残缺残留；同名文件不弹模态窗，底部原地给出 **保留两者 / 覆盖 / 跳过 + 本次都这样**。
-- **批量重命名（`⌘⇧R`）**：内置查找替换、添加前后缀、序列化编号三种规则，实时对照预览并自动拦截重名冲突，整理电子书/漫画极省事。
-- **单实例保护 & 接口诊断**：防止多开抢占 USB 接口；内置 `设备 → 查看诊断快照` 与 JSON 导出，快速排查接口占用与 USB 模式问题。
+- **Compact & focused out of the box**: Default `1024 × 640` window with zero wasted sidebars, keeping long filenames and CJK book titles legible without going fullscreen.
+- **Single-pane / Total Commander dual-pane (`⌘\`)**: Pair **Mac local folders**, **external drives / SD readers (`/Volumes/*`)**, and **multiple MTP storages** side by side. Use `Tab` to switch panes, `F5` to copy, and `F6` to move.
+- **Multi-storage tabs + editable address bar**: Every device storage (Internal Storage, SD card, etc.) shows free space and a usage bar; click the path bar or press `⌘L` to jump directly to any local path (e.g. `/Volumes/MySSD`).
+- **Complete drag-and-drop workflow**: Drag items into subfolders, onto storage or quick-folder tabs, across panes, or straight from Finder to stream-upload files and entire directory trees.
+- **>4 GB streaming transfers & inline conflict resolution**: Stream files over 4 GB in either direction with safe cancellation and no partial leftovers. Name conflicts appear inline at the bottom bar (**Keep Both / Overwrite / Skip + Apply to All**) without blocking modal dialogs.
+- **Multi-Rename (`⌘⇧R`)**: Find & replace, prefix/suffix, and sequential numbering with live side-by-side preview and automatic duplicate/conflict detection.
+- **Single-instance lock & USB diagnostics**: Prevents duplicate instances from fighting over the exclusive MTP interface; built-in **Device → Diagnostics Snapshot (`⌘D`)** with JSON export helps pinpoint occupied interfaces or wrong USB modes.
 
 ---
 
-## 更多界面预览
+## Screenshots
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/screenshot-batch-rename.png" alt="批量重命名实时预览" />
-      <p align="center"><sub>批量重命名（⌘⇧R）：查找替换 / 前后缀 / 序列化编号，实时预览与冲突拦截</sub></p>
+      <img src="docs/images/screenshot-batch-rename.png" alt="Batch Rename live preview" />
+      <p align="center"><sub>Multi-Rename (⌘⇧R): Find & replace, affix, and numbering with live preview & conflict detection</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/screenshot-light-grid.png" alt="浅色主题与图标网格视图" />
-      <p align="center"><sub>图标网格视图（⌘2）与就地同名冲突决策条（支持浅/深色主题）</sub></p>
+      <img src="docs/images/screenshot-light-grid.png" alt="Light theme and icon grid view" />
+      <p align="center"><sub>Icon grid view (⌘2) and inline conflict bar (Dark & Light Graphite themes)</sub></p>
     </td>
   </tr>
 </table>
 
 ---
 
-## 使用方法
+## Usage
 
-### 1. 安装与启动
-- **系统要求**：macOS 14.0 及以上（Apple Silicon 或 Intel）。
-- **安装**：正式版本从 [GitHub Releases](https://github.com/rex-chang/mule/releases) 下载（维护者在本机用 Developer ID 签名并完成 Apple 公证后上传），拖入 `/Applications` 后双击打开。GitHub Actions 的 `package-macos` 工件是 ad-hoc 签名（`--sign -`）、**未公证**的构建，仅适合测试，不等同于正式 Release；也可按 [docs/development.md](docs/development.md) 从源码打包。
-- **连接设备**：用支持数据传输的 USB 线连接电纸书或 Android 手机，在设备下拉通知栏选择 **「文件传输（MTP）」**，驴马会自动识别并列出全部存储与可用容量。
-- **排查占用**：MTP 接口同一时间只能由一个程序独占。若提示被占用，请先退出 OpenMTP / Android File Transfer / 图像捕捉等程序，或在菜单栏选择 **设备 → 查看诊断快照（`⌘D`）** 查看具体占用进程。
+### 1. Install & Connect
+- **Requirements**: macOS 14.0+ (Apple Silicon or Intel).
+- **Install**: Download an official release from [GitHub Releases](https://github.com/rex-chang/mule/releases) (Developer ID signed and Apple notarized), drag `Mule.app` into `/Applications`, and launch. GitHub Actions `package-macos` artifacts are ad-hoc signed (`--sign -`) and **not notarized** — intended for testing only. You can also build from source via [docs/development.md](docs/development.md).
+- **Connect your device**: Plug in your e-reader or Android phone with a data-capable USB cable, switch USB mode to **File Transfer (MTP)** on the device, and Mule will automatically detect and list all available storages.
+- **Interface occupied?**: MTP interfaces can only be claimed by one process at a time. Quit OpenMTP, Android File Transfer, or Image Capture, or open **Device → Diagnostics Snapshot (`⌘D`)** from the menu bar to inspect the holder process.
 
-### 2. 日常高频操作
-- **切换位置**：在每栏顶部的存储小 Tab 栏一键切换 `Mac`、外置盘（如 `/Volumes/MySSD`）和设备存储；点击顶部路径栏或按 `⌘L` 可直接输入/粘贴任意本地路径跳转。
-- **文件搬运**：
-  - **拖拽**：直接把文件行/图标卡拖入子文件夹、拖到顶部存储/快捷目录 Tab，或拖到对面栏；也可直接从 Finder 拖入文件或整个文件夹上传。
-  - **TC 键盘流**：`Tab` 在左右两栏间切换焦点，按 `F5` 复制到对面栏、`F6` 移动到对面栏。
-- **整理文件**：选中后按 `Enter` 单个重命名，按 `⌘⇧R` 批量重命名，按 `⌘K` 快速移动到任意目录，按 `Space` 快速预览，右键可唤出完整上下文菜单（含本地文件「在 Finder 中显示」）。
+### 2. Everyday Workflows
+- **Switch locations**: Use the top storage tab strip in each pane to switch between `Mac`, external volumes (`/Volumes/*`), and MTP storages; click the address bar or press `⌘L` to type/paste any local path.
+- **Move & copy files**:
+  - **Drag & drop**: Drop onto subfolders, storage/quick-folder tabs, or the opposite pane; drag files or folders from Finder directly into a pane to upload.
+  - **Keyboard (TC-style)**: Press `Tab` to switch active pane, `F5` to copy across, and `F6` to move across.
+- **Organize**: Press `Enter` to rename, `⌘⇧R` for batch rename, `⌘K` to quick-move to any storage/folder, `Space` for Quick Look, or right-click for the full context menu (including "Reveal in Finder" for local items).
 
-### 3. 快捷键速查
+### 3. Keyboard Shortcuts
 
-| 快捷键 | 功能 |
+| Shortcut | Action |
 |---|---|
-| `⌘\` | 切换 单栏满宽 / TC 左右双栏 |
-| `⌘1` / `⌘2` | 切换 列表视图 / 图标网格视图 |
-| `Tab` | TC 双栏模式下切换左右焦点栏 |
-| `F5` / `F6` | 复制 / 移动选中项到对面栏 |
-| `F7` / `⌘⇧N` | 新建文件夹 |
-| `F8` / `⌘⌫` | 删除选中项 |
-| `Enter` | 重命名选中项 |
-| `⌘⇧R` | 批量重命名（Multi-Rename） |
-| `⌘K` | 快速移动到任意存储/目录 |
-| `⌘L` | 编辑当前栏本地地址栏路径 |
-| `Space` | 快速预览（Quick Look） |
-| `⌘↑` | 返回上级目录 |
-| `⌘.` | 切换显示/隐藏以 `.` 开头的隐藏文件 |
-| `⌘F` | 筛选当前活动栏目录 |
-| `⌘U` | 互换左右栏路径 |
-| `⌘D` | 打开设备与接口诊断快照 |
-| `Esc` | 关闭当前浮层 / 退出地址栏编辑 |
+| `⌘\` | Toggle Single-pane / Dual-pane layout |
+| `⌘1` / `⌘2` | Switch List view / Icon Grid view |
+| `Tab` | Switch active pane in dual-pane mode |
+| `F5` / `F6` | Copy / Move selection to opposite pane |
+| `F7` / `⌘⇧N` | New folder |
+| `F8` / `⌘⌫` | Delete selection |
+| `Enter` | Rename selected item |
+| `⌘⇧R` | Batch Rename (Multi-Rename) |
+| `⌘K` | Quick Move to any storage / folder |
+| `⌘L` | Edit local address bar path |
+| `Space` | Quick Look preview |
+| `⌘↑` | Go up one folder |
+| `⌘.` | Toggle hidden files (dotfiles) |
+| `⌘F` | Filter current pane |
+| `⌘U` | Swap left and right panes |
+| `⌘D` | Open device & USB diagnostics snapshot |
+| `Esc` | Close active overlay / cancel path editing |
 
 ---
 
-## 目录结构
+## Repository Structure
 
-| 路径 | 说明 |
+| Path | Description |
 |---|---|
-| [`crates/mule-engine`](crates/mule-engine) | 纯 Rust 核心引擎：MTP 会话、目录、流式双向传输、跨存储移动、缩略图与诊断，不依赖任何界面框架 |
-| [`apps/mule`](apps/mule) | macOS 桌面应用（[Native Shell](https://nsh.dev) + TSX 界面，原生 Rust 桥在 `ext/mule-native`）；当前开发与 CI 以它为准 |
-| [`crates/mule-app`](crates/mule-app) | 旧实现 / 参考代码（Bundle ID 故意保留为 `dev.mule.app`，与当前构建和 App Store 使用的 `com.mule.app` 区分） |
-| [`design-demos`](design-demos) | Split Graphite UI 设计规范（`mule-ui-spec.md`）、高保真交互原型与图标资产 |
-| [`docs/development.md`](docs/development.md) | 开发者指南：源码构建、虚拟设备端到端测试、macOS 打包与签名公证 |
+| [`crates/mule-engine`](crates/mule-engine) | Pure-Rust MTP core engine: sessions, directory listing, streaming transfers, cross-storage moves, thumbnails, and diagnostics (UI-agnostic) |
+| [`apps/mule`](apps/mule) | macOS desktop app ([Native Shell](https://nsh.dev) + TSX UI, native Rust bridge in `ext/mule-native`); active development & CI target |
+| [`crates/mule-app`](crates/mule-app) | Legacy implementation / reference code (intentionally keeps Bundle ID `dev.mule.app` separate from `com.mule.app`) |
+| [`scripts/release-macos.sh`](scripts/release-macos.sh) | Local macOS signing, Apple notarization, and `.zip`/`.dmg` release script |
+| [`design-demos`](design-demos) | Split Graphite UI specification (`mule-ui-spec.md`), interactive high-fidelity prototype, and icon assets |
+| [`docs/development.md`](docs/development.md) | Developer guide: building from source, virtual-device E2E tests, macOS packaging, signing, and notarization |
 
 ---
 
-## 从源码构建
+## Building from Source
 
-需要 **macOS 14.0+（Apple Silicon / Intel）**、**Rust 1.90+** 与 **[nsh](https://nsh.dev) v0.11.1**：
+Requires **macOS 14.0+ (Apple Silicon / Intel)**, **Rust 1.90+**, and **[nsh](https://nsh.dev) v0.11.1**:
 
 ```sh
-# 1. 运行纯 Rust 引擎测试（基于虚拟设备，不触碰真实 USB 与系统服务）
+# 1. Run pure-Rust engine tests (virtual device only; never touches real USB or system services)
 cargo test -p mule-engine
 
-# 2. 检查与运行虚拟设备端到端界面测试
+# 2. Type-check and run headless virtual-device E2E UI tests
 cd apps/mule
 nsh check
 MULE_TEST_VIRTUAL=1 nsh test
 
-# 3. 运行开发版或打包 macOS .app（按 nsh.json 的 icon 自动嵌入图标，并 ad-hoc 签名）
+# 3. Run in dev mode or package a local ad-hoc signed macOS .app
 nsh run --target macos
 nsh package --target macos --sign -
 ```
 
-`nsh package --target macos --sign -` 会按 `apps/mule/nsh.json` 的 `"icon"` 把 `design-demos/icons/mule-icon-1024.png` 转成 `AppIcon.icns` 嵌入应用包并做 ad-hoc 签名（未公证），这也是 CI `package-macos` 工件 `mule-macos-<sha>.zip` 的构建方式；正式公开发行的 Developer ID 签名与 Apple 公证步骤见 [docs/development.md](docs/development.md)。
+`nsh package --target macos --sign -` automatically converts `design-demos/icons/mule-icon-1024.png` (configured in `apps/mule/nsh.json`) into `AppIcon.icns`, bundles it into `Mule.app`, and applies an ad-hoc signature. For Developer ID signing, Hardened Runtime entitlements, and Apple notarization, see [docs/development.md](docs/development.md) and [scripts/release-macos.sh](scripts/release-macos.sh).
 
 ---
 
-## 许可
+## License
 
-代码以 [MIT License](LICENSE) 授权。
+Source code is licensed under the [MIT License](LICENSE).
 
-> “驴马” 与 “Mule” 名称、图标、品牌素材不随 MIT 授权，完整声明见 [NOTICE](NOTICE)（MIT 本身不涉及商标）。
+> The "Mule" / "驴马" names, app icons, and branding assets are excluded from the MIT License; see [NOTICE](NOTICE) for full details.
 
-## App Store 与发行分发
+## Distribution
 
-App Store 版本使用发布者自己的签名、图标、Bundle ID（`com.mule.app`）。GitHub Actions 的 `package-macos` 工件是 ad-hoc 签名（`--sign -`）且未公证的测试构建；正式 GitHub Releases 由维护者本地使用 Developer ID 签名并完成 Apple 公证后上传（流程见 [docs/development.md](docs/development.md)）。
+App Store builds use the publisher's own signing, icons, and Bundle ID (`com.mule.app`). GitHub Actions `package-macos` artifacts are ad-hoc signed (`--sign -`) and unnotarized test builds; official GitHub Releases are signed with Developer ID and notarized by Apple before publishing (see [docs/development.md](docs/development.md)).
