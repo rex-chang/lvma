@@ -13,6 +13,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/rex-chang/mule/actions/workflows/ci.yml"><img src="https://github.com/rex-chang/mule/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/rex-chang/mule/releases"><img src="https://img.shields.io/github/v/release/rex-chang/mule?style=flat-square&color=0284c7" alt="Release" /></a>
   <img src="https://img.shields.io/badge/platform-macOS-18181b?style=flat-square" alt="macOS" />
   <img src="https://img.shields.io/badge/engine-Rust-c2410c?style=flat-square" alt="Rust" />
   <img src="https://img.shields.io/badge/license-MIT-0284c7?style=flat-square" alt="MIT License" />
@@ -61,7 +63,12 @@
 
 ### 1. 安装与启动
 - **系统要求**：macOS 14.0 及以上（Apple Silicon 或 Intel）。
-- **安装**：正式版本从 [GitHub Releases](https://github.com/rex-chang/mule/releases) 下载（维护者在本机用 Developer ID 签名并完成 Apple 公证后上传），拖入 `/Applications` 后双击打开。GitHub Actions 的 `package-macos` 工件是 ad-hoc 签名（`--sign -`）、**未公证**的构建，仅适合测试，不等同于正式 Release；也可按 [docs/development.md](docs/development.md) 从源码打包。
+- **下载**：从 [GitHub Releases](https://github.com/rex-chang/mule/releases)（或 [GitHub Actions](https://github.com/rex-chang/mule/actions/workflows/ci.yml) 最新 `package-macos` 工件）下载 `.dmg` 或 `.zip`，将 **`Mule.app`** 拖入 **`/Applications`**；也可按 [docs/development.md](docs/development.md) 从源码打包。
+- **安装未公证（Ad-Hoc 签名）构建**：CI 自动构建的发行包采用 ad-hoc 签名（`--sign -`）、未经 Apple 公证，首次打开时 macOS Gatekeeper 可能会拦截并提示「已损坏，无法打开」或「无法验证开发者」。把 `Mule.app` 拷进 `/Applications` 后，在终端执行一次清除隔离属性命令即可：
+  ```sh
+  xattr -cr /Applications/Mule.app
+  ```
+  之后直接双击打开 **Mule** 即可（仅安装或更新后执行一次）。若系统仍提示拦截，前往 **系统设置 → 隐私与安全性 → 仍要打开** 放行。
 - **连接设备**：用支持数据传输的 USB 线连接电纸书或 Android 手机，在设备下拉通知栏选择 **「文件传输（MTP）」**，驴马会自动识别并列出全部存储与可用容量。
 - **排查占用**：MTP 接口同一时间只能由一个程序独占。若提示被占用，请先退出 OpenMTP / Android File Transfer / 图像捕捉等程序，或在菜单栏选择 **设备 → 查看诊断快照（`⌘D`）** 查看具体占用进程。
 

@@ -54,11 +54,11 @@ rm -rf /Applications/Mule.app && cp -R .nsh/out/Mule.app /Applications/Mule.app
 
 `nsh package --target macos --sign -` 会按 `apps/mule/nsh.json` 的 `"icon"` 字段把 `design-demos/icons/mule-icon-1024.png` 转成应用图标嵌入 `Contents/Resources/AppIcon.icns` 并写入 `Info.plist` 的 `CFBundleIconFile`，同时以 `--sign -` 完成 ad-hoc 签名，无需手工复制图标或修改 `Info.plist`；`apps/mule/assets/mule.icns` 仅保留给外部工具需要 `.icns` 时使用。若省略 `--sign -` 生成未签名产物，可在安装前手动执行 `codesign --force --deep --sign - .nsh/out/Mule.app`。这类 ad-hoc 签名产物仅适合本机自用或测试，其他用户下载后仍可能被 Gatekeeper 拦截。
 
-## CI 产物与正式 Release
+## CI 产物与 GitHub Releases
 
-GitHub Actions 在 `main` 分支推送后运行 `package-macos`（在 `checks` 通过之后），生成 `mule-macos-<sha>.zip` 与 `mule-macos-<sha>.zip.sha256` 工件（保留 14 天）。该工件使用 `nsh package --target macos --sign -` 的 ad-hoc 签名，**未经过 Apple 公证**，只适合自测，不应作为正式发行包。
-
-正式 GitHub Releases 由维护者在本机使用 Developer ID 证书签名并完成 Apple 公证后上传（流程见下一节）。两者签名与公证状态不同，请勿混用。
+- **持续集成（`.github/workflows/ci.yml`）**：在 PR 与 `main` 推送（忽略纯文档改动）时运行引擎测试、`nsh check`、`nsh test`；`main` 推送及手动 `workflow_dispatch` 还会打包 ad-hoc 签名的 `Mule-macos-<arch>-<sha>.zip` 与 `.dmg`（连同 `.sha256`）并上传为 14 天工件。
+- **自动发布（`.github/workflows/release.yml`）**：推送 `v*` 标签（例如 `git tag v0.1.0 && git push origin v0.1.0`）或手动触发 `workflow_dispatch` 时，CI 会自动执行全套检查、打包 `.zip` 与 `.dmg` 并创建 GitHub Release（附带未公证版本的 `xattr -cr /Applications/Mule.app` 安装说明）。
+- 若要发布经 Apple 公证、双击零拦截的正式包，请使用下一节的 `scripts/release-macos.sh` 在本机使用 Developer ID 签名公证后替换或上传到对应 Release。
 
 ## 签名与 Apple 公证（公开发布）
 

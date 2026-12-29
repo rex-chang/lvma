@@ -1,0 +1,163 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  # Keep in sync with nsh-core in apps/mule/ext/mule-native/Cargo.toml
+  NSH_VERSION: v0.11.1
+
+jobs:
+  release-macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "arch=$(uname -m)" >> "$GITHUB_OUTPUT"
+
+      - name: Install nsh
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            arm64) asset="nsh-macos-arm64.tar.gz" ;;
+            x86_64) asset="nsh-macos-x86_64.tar.gz" ;;
+            *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;;
+          esac
+          base="https://github.com/longbridge/nsh/releases/download/${NSH_VERSION}"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL "$base/$asset" -o "$tmp/$asset"
+          curl -fsSL "$base/$asset.sha256" -o "$tmp/$asset.sha256"
+          (cd "$tmp" && shasum -a 256 -c "$asset.sha256")
+          tar -xzf "$tmp/$asset" -C "$tmp"
+          rm -rf "$HOME/.nsh"
+          mv "$tmp/nsh" "$HOME/.nsh"
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            apps/mule/target
+            apps/mule/ext/mule-native/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-release-${{ hashFiles('Cargo.lock', 'apps/mule/ext/mule-native/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-package-macos-
+            ${{ runner.os }}-${{ runner.arch }}-cargo-
+
+      - name: Run engine & app checks
+        run: |
+          set -euo pipefail
+          cargo test -p mule-engine
+          cd apps/mule
+          nsh check
+          MULE_TEST_VIRTUAL=1 nsh test
+
+      - name: Package macOS app (ad-hoc signed)
+        working-directory: apps/mule
+        run: nsh package --target macos --sign -
+
+      - name: Build .zip and .dmg artifacts
+        working-directory: apps/mule
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          ARCH: ${{ steps.meta.outputs.arch }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="${RUNNER_TEMP}/release-assets"
+          mkdir -p "${OUT_DIR}"
+
+          ZIP_NAME="Mule-${TAG}-macos-${ARCH}.zip"
+          DMG_NAME="Mule-${TAG}-macos-${ARCH}.dmg"
+
+          ditto -c -k --keepParent .nsh/out/Mule.app "${OUT_DIR}/${ZIP_NAME}"
+
+          DMG_STAGE="$(mktemp -d)"
+          trap 'rm -rf "${DMG_STAGE}"' EXIT
+          cp -R .nsh/out/Mule.app "${DMG_STAGE}/Mule.app"
+          ln -s /Applications "${DMG_STAGE}/Applications"
+          hdiutil create \
+            -volname "Mule ${TAG}" \
+            -srcfolder "${DMG_STAGE}" \
+            -ov \
+            -format UDZO \
+            "${OUT_DIR}/${DMG_NAME}"
+
+          (
+            cd "${OUT_DIR}"
+            shasum -a 256 "${ZIP_NAME}" "${DMG_NAME}" | tee "Mule-${TAG}-macos-${ARCH}.sha256"
+          )
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          ARCH: ${{ steps.meta.outputs.arch }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="${RUNNER_TEMP}/release-assets"
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+
+          cat <<'EOF' > "${NOTES_FILE}"
+          ## macOS Installation (Ad-Hoc Signed / Unnotarized Build)
+
+          This CI release is **ad-hoc signed (`--sign -`) and not Apple-notarized**. macOS Gatekeeper will warn or say `"Mule" is damaged and can't be opened` on first launch.
+
+          1. Download the `.dmg` (or `.zip`) and drag **`Mule.app`** into **`/Applications`**.
+          2. Remove the macOS quarantine attribute once in Terminal:
+             ```sh
+             xattr -cr /Applications/Mule.app
+             ```
+          3. Launch **Mule** from `/Applications` as usual.
+
+          ---
+
+          ## macOS 安装说明（未公证 / Ad-Hoc 签名版本）
+
+          本 CI 发行包采用 **ad-hoc 签名（`--sign -`），未经 Apple 公证**。首次打开时 macOS Gatekeeper 会提示「已损坏，无法打开」或「无法验证开发者」。
+
+          1. 下载 `.dmg`（或 `.zip`），将 **`Mule.app`** 拖入 **`/Applications`**。
+          2. 在终端执行一次清除隔离属性命令：
+             ```sh
+             xattr -cr /Applications/Mule.app
+             ```
+          3. 之后直接双击打开 **Mule** 即可正常使用（仅安装或更新后执行一次）。
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" --clobber \
+              "${OUT_DIR}/Mule-${TAG}-macos-${ARCH}.zip" \
+              "${OUT_DIR}/Mule-${TAG}-macos-${ARCH}.dmg" \
+              "${OUT_DIR}/Mule-${TAG}-macos-${ARCH}.sha256"
+          else
+            gh release create "${TAG}" \
+              --title "Mule ${TAG}" \
+              --notes-file "${NOTES_FILE}" \
+              "${OUT_DIR}/Mule-${TAG}-macos-${ARCH}.zip" \
+              "${OUT_DIR}/Mule-${TAG}-macos-${ARCH}.dmg" \
+              "${OUT_DIR}/Mule-${TAG}-macos-${ARCH}.sha256"
+          fi

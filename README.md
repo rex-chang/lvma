@@ -13,6 +13,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/rex-chang/mule/actions/workflows/ci.yml"><img src="https://github.com/rex-chang/mule/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/rex-chang/mule/releases"><img src="https://img.shields.io/github/v/release/rex-chang/mule?style=flat-square&color=0284c7" alt="Release" /></a>
   <img src="https://img.shields.io/badge/platform-macOS-18181b?style=flat-square" alt="macOS" />
   <img src="https://img.shields.io/badge/engine-Rust-c2410c?style=flat-square" alt="Rust" />
   <img src="https://img.shields.io/badge/license-MIT-0284c7?style=flat-square" alt="MIT License" />
@@ -61,7 +63,12 @@ Moving ebooks, comics, and large files over USB (MTP) between macOS and **BOOX e
 
 ### 1. Install & Connect
 - **Requirements**: macOS 14.0+ (Apple Silicon or Intel).
-- **Install**: Download an official release from [GitHub Releases](https://github.com/rex-chang/mule/releases) (Developer ID signed and Apple notarized), drag `Mule.app` into `/Applications`, and launch. GitHub Actions `package-macos` artifacts are ad-hoc signed (`--sign -`) and **not notarized** — intended for testing only. You can also build from source via [docs/development.md](docs/development.md).
+- **Download**: Grab the latest `.dmg` or `.zip` from [GitHub Releases](https://github.com/rex-chang/mule/releases) (or the latest `package-macos` artifact from [GitHub Actions](https://github.com/rex-chang/mule/actions/workflows/ci.yml)), drag **`Mule.app`** into **`/Applications`**, or build from source via [docs/development.md](docs/development.md).
+- **Installing an unnotarized (ad-hoc signed) build**: CI builds are ad-hoc signed (`--sign -`) without Apple notarization, so macOS Gatekeeper may block the first launch with *"Mule is damaged and can't be opened"* or *"Apple could not verify Mule is free of malware"*. After copying `Mule.app` to `/Applications`, clear the quarantine flag once in Terminal:
+  ```sh
+  xattr -cr /Applications/Mule.app
+  ```
+  Then open **Mule** from `/Applications` normally (you only need to do this once after installing or updating). If macOS still prompts, open **System Settings → Privacy & Security** and click **Open Anyway**.
 - **Connect your device**: Plug in your e-reader or Android phone with a data-capable USB cable, switch USB mode to **File Transfer (MTP)** on the device, and Mule will automatically detect and list all available storages.
 - **Interface occupied?**: MTP interfaces can only be claimed by one process at a time. Quit OpenMTP, Android File Transfer, or Image Capture, or open **Device → Diagnostics Snapshot (`⌘D`)** from the menu bar to inspect the holder process.
 
