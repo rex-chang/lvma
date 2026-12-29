@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/icon.png" width="96" height="96" alt="骡子 mule 图标" />
+  <img src="docs/images/icon.png" width="96" height="96" alt="驴马 Mule 图标" />
 </p>
 
 <h1 align="center">驴马（Mule）</h1>
@@ -15,12 +15,12 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/screenshot-dual-dark.png" width="880" alt="骡子 mule TC 左右双栏深色主界面" />
+  <img src="docs/images/screenshot-dual-dark.png" width="880" alt="驴马 Mule TC 左右双栏深色主界面" />
 </p>
 
 ---
 
-## 为什么做骡子？
+## 为什么做驴马（Mule）？
 
 在 macOS 上通过 USB（MTP）给 **BOOX 电纸书** 或 **Android 手机** 导书、传大文件一直很别扭：有的工具界面臃肿必须全屏、有的不支持设备内把文件移进文件夹、遇到 `ptpcamerad` 或其他程序抢占接口还要自己排查。
 
@@ -58,7 +58,7 @@
 ### 1. 安装与启动
 - **系统要求**：macOS 14.0 及以上（Apple Silicon 或 Intel）。
 - **安装**：正式版本从 [GitHub Releases](https://github.com/rex-chang/mule/releases) 下载（维护者在本机用 Developer ID 签名并完成 Apple 公证后上传），拖入 `/Applications` 后双击打开。GitHub Actions 的 `package-macos` 工件是 ad-hoc 签名（`--sign -`）、**未公证**的构建，仅适合测试，不等同于正式 Release；也可按 [docs/development.md](docs/development.md) 从源码打包。
-- **连接设备**：用支持数据传输的 USB 线连接电纸书或 Android 手机，在设备下拉通知栏选择 **「文件传输（MTP）」**，骡子会自动识别并列出全部存储与可用容量。
+- **连接设备**：用支持数据传输的 USB 线连接电纸书或 Android 手机，在设备下拉通知栏选择 **「文件传输（MTP）」**，驴马会自动识别并列出全部存储与可用容量。
 - **排查占用**：MTP 接口同一时间只能由一个程序独占。若提示被占用，请先退出 OpenMTP / Android File Transfer / 图像捕捉等程序，或在菜单栏选择 **设备 → 查看诊断快照（`⌘D`）** 查看具体占用进程。
 
 ### 2. 日常高频操作
@@ -130,7 +130,7 @@ nsh package --target macos --sign -
 
 代码以 [MIT License](LICENSE) 授权。
 
-> "骡子" 与 "mule" 名称、图标、品牌素材不随 MIT 授权，完整声明见 [NOTICE](NOTICE)（MIT 本身不涉及商标）。
+> “驴马” 与 “Mule” 名称、图标、品牌素材不随 MIT 授权，完整声明见 [NOTICE](NOTICE)（MIT 本身不涉及商标）。
 
 ## App Store 与发行分发
 
