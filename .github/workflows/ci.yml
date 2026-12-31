@@ -31,7 +31,7 @@ env:
 
 jobs:
   checks:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -85,7 +85,7 @@ jobs:
   package-macos:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     needs: checks
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -123,16 +123,19 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-cargo-package-macos-
             ${{ runner.os }}-${{ runner.arch }}-cargo-
 
+      - name: Add Rust targets for universal build
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+
       - name: Package macOS app (ad-hoc signed)
         working-directory: apps/mule
-        run: nsh package --target macos --sign -
+        run: nsh package --target macos --arch universal --sign -
 
       - name: Archive app bundle (.zip & .dmg)
         working-directory: apps/mule
         run: |
           set -euo pipefail
           SHORT_SHA="$(printf '%s' "$GITHUB_SHA" | cut -c1-7)"
-          ARCH="$(uname -m)"
+          ARCH="universal"
           ZIP_NAME="Mule-macos-${ARCH}-${SHORT_SHA}.zip"
           DMG_NAME="Mule-macos-${ARCH}-${SHORT_SHA}.dmg"
 

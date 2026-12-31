@@ -20,7 +20,7 @@ env:
 
 jobs:
   release-macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -34,7 +34,7 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "arch=$(uname -m)" >> "$GITHUB_OUTPUT"
+          echo "arch=universal" >> "$GITHUB_OUTPUT"
 
       - name: Install nsh
         run: |
@@ -77,9 +77,12 @@ jobs:
           nsh check
           MULE_TEST_VIRTUAL=1 nsh test
 
+      - name: Add Rust targets for universal build
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+
       - name: Package macOS app (ad-hoc signed)
         working-directory: apps/mule
-        run: nsh package --target macos --sign -
+        run: nsh package --target macos --arch universal --sign -
 
       - name: Build .zip and .dmg artifacts
         working-directory: apps/mule
