@@ -1,4 +1,4 @@
-# 驴马（Mule）UI 设计规范 · Split Graphite（表上小 Tab + 单栏/TC 双栏 · 深色精密仪）
+# 骡子（Mule）UI 设计规范 · Split Graphite（表上小 Tab + 单栏/TC 双栏 · 深色精密仪）
 
 > 对应引擎：`crates/mule-engine` ｜ 目标平台：macOS ｜ 默认窗口：`1024 × 640`（最小建议 `880 × 540`）
 

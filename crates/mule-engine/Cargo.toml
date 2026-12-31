@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.90"
 publish = false
 license = "MIT"
-description = "驴马（Mule）的引擎：MTP 设备的会话、目录、传输和诊断，不依赖任何界面框架"
+description = "骡子（Mule）的引擎：MTP 设备的会话、目录、传输和诊断，不依赖任何界面框架"
 
 [dependencies]
 mtp-rs = "=0.43.1"

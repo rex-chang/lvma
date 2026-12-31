@@ -1,4 +1,4 @@
-# 驴马（Mule）旧应用 · `crates/mule-app`
+# 骡子（Mule）旧应用 · `crates/mule-app`
 
 基于 [nsh](https://nsh.dev) 的 macOS 应用：TSX 界面 + `ext/mule-native` 原生桥（Rust nshm，依赖 `crates/mule-engine`）。
 

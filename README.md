@@ -2,7 +2,7 @@
   <img src="docs/images/icon.png" width="96" height="96" alt="Mule icon" />
 </p>
 
-<h1 align="center">Mule (驴马)</h1>
+<h1 align="center">Mule (骡子)</h1>
 
 <p align="center">
   A native macOS MTP file manager — built purely for fast, reliable file hauling
@@ -30,7 +30,7 @@
 
 Moving ebooks, comics, and large files over USB (MTP) between macOS and **BOOX e-readers** or **Android devices** has always been rough: bloated windows that demand fullscreen, missing in-device move/rename operations, and silent failures when `ptpcamerad` or another app holds the USB interface.
 
-**Mule (驴马)** is a native macOS MTP file manager with a clean separation between its pure-Rust engine and native AppKit UI:
+**Mule (骡子)** is a native macOS MTP file manager with a clean separation between its pure-Rust engine and native AppKit UI:
 
 - **Compact & focused out of the box**: Default `1024 × 640` window with zero wasted sidebars, keeping long filenames and CJK book titles legible without going fullscreen.
 - **Single-pane / Total Commander dual-pane (`⌘\`)**: Pair **Mac local folders**, **external drives / SD readers (`/Volumes/*`)**, and **multiple MTP storages** side by side. Use `Tab` to switch panes, `F5` to copy, and `F6` to move.
@@ -142,7 +142,7 @@ nsh package --target macos --sign -
 
 Source code is licensed under the [MIT License](LICENSE).
 
-> The "Mule" / "驴马" names, app icons, and branding assets are excluded from the MIT License; see [NOTICE](NOTICE) for full details.
+> The "Mule" / "骡子" names, app icons, and branding assets are excluded from the MIT License; see [NOTICE](NOTICE) for full details.
 
 ## Distribution
 

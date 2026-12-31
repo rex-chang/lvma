@@ -1,4 +1,4 @@
-// 驴马（Mule）界面入口：Native Shell 窗口 + Split Graphite 根视图。阶段 2。
+// 骡子（Mule）界面入口：Native Shell 窗口 + Split Graphite 根视图。阶段 2。
 import { effect, mount } from "nsh";
 import { Window } from "nsh/desktop";
 import { Root } from "./src/ui";

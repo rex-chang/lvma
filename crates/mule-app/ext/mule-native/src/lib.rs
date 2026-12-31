@@ -1,4 +1,4 @@
-//! 驴马（Mule）的 Native Shell 原生模块：把 `mule-engine` 的命令和事件导出给 TSX。
+//! 骡子（Mule）的 Native Shell 原生模块：把 `mule-engine` 的命令和事件导出给 TSX。
 //!
 //! 所有导出返回 JSON 字符串（失败返回错误文本），TS 侧解析后使用；这样引擎的
 //! 对外类型不必在 nshm 里再抄一遍。界面层不直接读写设备或系统进程。

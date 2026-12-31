@@ -1,4 +1,4 @@
-//! `mule-native`：驴马（Mule）Native Shell 原生桥接模块。
+//! `mule-native`：骡子（Mule）Native Shell 原生桥接模块。
 //!
 //! 持有全局单例 [`mule_engine::Engine`] 与有界事件队列，供前端 TSX 通过 `MuleBridge` 调用。
 

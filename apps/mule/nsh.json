@@ -10,9 +10,9 @@
     }
   },
   "localizedNames": {
-    "zh-Hans": "驴马",
-    "zh-Hant": "驴马",
-    "zh-HK": "驴马"
+    "zh-Hans": "骡子",
+    "zh-Hant": "骡子",
+    "zh-HK": "骡子"
   },
   "icon": "../../design-demos/icons/mule-icon-1024.png"
 }
